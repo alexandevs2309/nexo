@@ -11,3 +11,7 @@ ejemplos/inventario/main
 ejemplos/inventario/main.rs
 ejemplos/punto_venta/main
 ejemplos/punto_venta/main.rs
+
+# Artefactos locales / validaciones no-release
+dist/
+commercium/
