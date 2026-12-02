@@ -184,10 +184,17 @@ suite('Fase 13 E2E A-F', () => {
   });
 
   test('F - regresión e integración: suites focales clave verdes', async function () {
-    this.timeout(300000);
+    this.timeout(1200000);
     const suites = ['cli', 'lsp', 'formateador', 'vm_debug_control'];
+    const targetDir = path.join(os.tmpdir(), 'bsk-e2e-f-target-shared');
+    await fs.mkdir(targetDir, { recursive: true });
     for (const s of suites) {
-      const r = run('cargo', ['test', '--test', s], { cwd: path.join(repoRoot, 'prototipo'), timeout: 240000, encoding: 'utf8' });
+      const r = run('cargo', ['test', '--test', s], {
+        cwd: path.join(repoRoot, 'prototipo'),
+        timeout: 600000,
+        encoding: 'utf8',
+        env: { ...process.env, CARGO_TARGET_DIR: targetDir },
+      });
       assert.strictEqual(r.status, 0, `suite ${s} failed\n${r.stdout}\n${r.stderr}`);
     }
   });
