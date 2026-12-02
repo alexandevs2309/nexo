@@ -282,3 +282,55 @@ fn f10_cerrar_desbloquea_receptor() {
         assert_parity_err(src);
     }
 }
+
+// --- C2.3 hardening ---
+
+#[test]
+fn c2_3_muchos_productores_suma_determinista() {
+    let src = "funcion p1() { enviar(0, 1)\n retornar 0 }\nfuncion p2() { enviar(0, 2)\n retornar 0 }\nfuncion p3() { enviar(0, 3)\n retornar 0 }\nfuncion p4() { enviar(0, 4)\n retornar 0 }\nfuncion p5() { enviar(0, 5)\n retornar 0 }\nfuncion main() -> entero {\n crear_canal()\n sea t1 = iniciar_tarea(\"p1\")\n sea t2 = iniciar_tarea(\"p2\")\n sea t3 = iniciar_tarea(\"p3\")\n sea t4 = iniciar_tarea(\"p4\")\n sea t5 = iniciar_tarea(\"p5\")\n sea a = recibir(0)\n sea b = recibir(0)\n sea c = recibir(0)\n sea d = recibir(0)\n sea e = recibir(0)\n esperar_tarea(t1)\n esperar_tarea(t2)\n esperar_tarea(t3)\n esperar_tarea(t4)\n esperar_tarea(t5)\n retornar a + b + c + d + e\n}";
+    for _ in 0..10 {
+        assert_parity(src);
+    }
+}
+
+#[test]
+fn c2_3_varios_receptores_compiten_suma() {
+    // Múltiples tareas receptoras compiten por mensajes; cada mensaje llega a un receptor.
+    // La suma total debe ser determinista.
+    let src = "funcion r1() -> entero { retornar recibir(0) }\nfuncion r2() -> entero { retornar recibir(0) }\nfuncion r3() -> entero { retornar recibir(0) }\nfuncion main() -> entero {\n crear_canal()\n sea t1 = iniciar_tarea(\"r1\")\n sea t2 = iniciar_tarea(\"r2\")\n sea t3 = iniciar_tarea(\"r3\")\n enviar(0, 10)\n enviar(0, 20)\n enviar(0, 30)\n sea a = esperar_tarea(t1)\n sea b = esperar_tarea(t2)\n sea c = esperar_tarea(t3)\n retornar a + b + c\n}";
+    for _ in 0..10 {
+        assert_parity(src);
+    }
+}
+
+#[test]
+fn c2_3_tarea_falla_propagacion() {
+    let src = "funcion mala() -> entero { sea x = 1 / 0\n retornar x }\nfuncion main() -> entero {\n sea t = iniciar_tarea(\"mala\")\n retornar esperar_tarea(t)\n}";
+    for _ in 0..5 {
+        assert_parity_err(src);
+    }
+}
+
+#[test]
+fn c2_3_doble_espera_error() {
+    let src = "funcion t() -> entero { retornar 7 }\nfuncion main() -> entero {\n sea id = iniciar_tarea(\"t\")\n sea a = esperar_tarea(id)\n sea b = esperar_tarea(id)\n retornar a + b\n}";
+    for _ in 0..5 {
+        assert_parity_err(src);
+    }
+}
+
+#[test]
+fn c2_3_aislamiento_stress() {
+    let src = "funcion w() { enviar(0, 9)\n retornar 0 }\nfuncion main() -> entero {\n crear_canal()\n sea t = iniciar_tarea(\"w\")\n sea v = recibir(0)\n esperar_tarea(t)\n retornar v\n}";
+    for _ in 0..20 {
+        assert_parity(src);
+    }
+}
+
+#[test]
+fn c2_3_cerrar_desbloquea_multiples_receptores() {
+    let src = "funcion r1() -> entero { retornar recibir(0) }\nfuncion r2() -> entero { retornar recibir(0) }\nfuncion main() -> entero {\n crear_canal()\n sea t1 = iniciar_tarea(\"r1\")\n sea t2 = iniciar_tarea(\"r2\")\n cerrar_canal(0)\n sea a = esperar_tarea(t1)\n sea b = esperar_tarea(t2)\n retornar a + b\n}";
+    for _ in 0..8 {
+        assert_parity_err(src);
+    }
+}
