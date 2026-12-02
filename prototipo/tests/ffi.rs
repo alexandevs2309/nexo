@@ -682,3 +682,105 @@ fn ffi_error_tiene_codigo_e10xx() {
     let s = e.to_string();
     assert!(s.contains("[E1073]") || s.contains("[E1074]"), "{s}");
 }
+
+#[test]
+fn c1_3_semantico_ffi_aridad_y_tipos() {
+    fn errores_semantico(fuente: &str) -> Vec<basilisco::ErrorEjecucion> {
+        let tokens = Lexer::nuevo(fuente).tokenizar().expect("léxico válido");
+        let sentencias = Parser::nuevo(tokens)
+            .parsear_programa()
+            .expect("sintaxis válida");
+        let mut ctx = ContextoSemantico::nuevo();
+        ctx.analizar_programa(&sentencias)
+    }
+
+    let errs = errores_semantico("cargar_ffi()");
+    assert!(
+        errs.iter().any(|e| e.to_string().contains("E1009")
+            || e.mensaje.contains("firma")
+            || e.mensaje.contains("esperado")),
+        "{errs:?}"
+    );
+
+    let errs = errores_semantico("cargar_ffi(1)");
+    assert!(
+        errs.iter().any(|e| e.to_string().contains("E1013")
+            || e.mensaje.contains("texto")
+            || e.mensaje.contains("incompatible")),
+        "{errs:?}"
+    );
+
+    let errs = errores_semantico("descargar_ffi(\"x\")");
+    assert!(
+        errs.iter().any(|e| e.to_string().contains("E1013")
+            || e.mensaje.contains("entero")
+            || e.mensaje.contains("incompatible")),
+        "{errs:?}"
+    );
+
+    let errs = errores_semantico("llamar_ffi(1, \"s\")");
+    assert!(
+        errs.iter().any(|e| e.to_string().contains("E1009")
+            || e.mensaje.contains("firma")
+            || e.mensaje.contains("esperado")),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn c1_2_concurrencia_llamadas_puras() {
+    let Some(ruta) = compilar_libreria("conc") else {
+        return;
+    };
+    let id = basilisco::ffi::cargar_libreria(ruta.to_str().unwrap()).unwrap();
+    let mut handles = Vec::new();
+    for t in 0..8i64 {
+        let ruta_s = ruta.to_str().unwrap().to_string();
+        handles.push(std::thread::spawn(move || {
+            // Cada hilo usa el id ya cargado; llamadas puras concurrentes.
+            for i in 0..50i64 {
+                let a = t * 100 + i;
+                let b = i;
+                let v = basilisco::ffi::llamar_funcion(
+                    id,
+                    "sumar",
+                    &[Valor::Entero(a), Valor::Entero(b)],
+                    "entero",
+                )
+                .unwrap();
+                assert_eq!(v, Valor::Entero(a + b));
+            }
+            // evitar warning de variable no usada
+            let _ = ruta_s;
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+    basilisco::ffi::descargar_libreria(id).unwrap();
+}
+
+#[test]
+fn c1_2_stress_cargar_descargar() {
+    let Some(ruta) = compilar_libreria("stress_reload") else {
+        return;
+    };
+    let ruta = ruta.to_str().unwrap();
+    let mut last_id = None;
+    for _ in 0..30 {
+        let id = basilisco::ffi::cargar_libreria(ruta).unwrap();
+        let v = basilisco::ffi::llamar_funcion(
+            id,
+            "sumar",
+            &[Valor::Entero(1), Valor::Entero(2)],
+            "entero",
+        )
+        .unwrap();
+        assert_eq!(v, Valor::Entero(3));
+        basilisco::ffi::descargar_libreria(id).unwrap();
+        if let Some(prev) = last_id {
+            assert_ne!(prev, id);
+        }
+        last_id = Some(id);
+    }
+}

@@ -4525,6 +4525,169 @@ impl ContextoSemantico {
                 } else if sig_generica_accesible.is_some() {
                     // Aplicación genérica no resuelta: tipo conservador.
                     TipoSem::Desconocido
+                } else if builtin
+                    && matches!(
+                        nombre.as_str(),
+                        "cargar_ffi" | "descargar_ffi" | "llamar_ffi"
+                    )
+                {
+                    // C1.3: firmas conocidas FFI para diagnóstico temprano (runtime sigue siendo autoridad final).
+                    match nombre.as_str() {
+                        "cargar_ffi" => {
+                            if argumentos.len() != 1 {
+                                self.error(
+                                    CausaError::FirmaInvalida {
+                                        funcion: nombre.clone(),
+                                        esperado: 1,
+                                        obtenido: argumentos.len(),
+                                    },
+                                    *linea,
+                                    *columna,
+                                );
+                            } else if let Some(at) = arg_types.first() {
+                                if !matches!(at, TipoSem::Desconocido | TipoSem::Texto) {
+                                    self.error(
+                                        CausaError::TipoParametroIncompatible {
+                                            funcion: nombre.clone(),
+                                            parametro: "arg0".to_string(),
+                                            esperado: "texto".to_string(),
+                                            obtenido: at.nombre(),
+                                        },
+                                        *linea,
+                                        *columna,
+                                    );
+                                }
+                            }
+                            TipoSem::Entero
+                        }
+                        "descargar_ffi" => {
+                            if argumentos.len() != 1 {
+                                self.error(
+                                    CausaError::FirmaInvalida {
+                                        funcion: nombre.clone(),
+                                        esperado: 1,
+                                        obtenido: argumentos.len(),
+                                    },
+                                    *linea,
+                                    *columna,
+                                );
+                            } else if let Some(at) = arg_types.first() {
+                                if !matches!(at, TipoSem::Desconocido | TipoSem::Entero) {
+                                    self.error(
+                                        CausaError::TipoParametroIncompatible {
+                                            funcion: nombre.clone(),
+                                            parametro: "arg0".to_string(),
+                                            esperado: "entero".to_string(),
+                                            obtenido: at.nombre(),
+                                        },
+                                        *linea,
+                                        *columna,
+                                    );
+                                }
+                            }
+                            TipoSem::Nulo
+                        }
+                        "llamar_ffi" => {
+                            if argumentos.len() != 3 && argumentos.len() != 4 {
+                                self.error(
+                                    CausaError::FirmaInvalida {
+                                        funcion: nombre.clone(),
+                                        esperado: 4,
+                                        obtenido: argumentos.len(),
+                                    },
+                                    *linea,
+                                    *columna,
+                                );
+                            } else {
+                                if let Some(at) = arg_types.first() {
+                                    if !matches!(at, TipoSem::Desconocido | TipoSem::Entero) {
+                                        self.error(
+                                            CausaError::TipoParametroIncompatible {
+                                                funcion: nombre.clone(),
+                                                parametro: "arg0".to_string(),
+                                                esperado: "entero".to_string(),
+                                                obtenido: at.nombre(),
+                                            },
+                                            *linea,
+                                            *columna,
+                                        );
+                                    }
+                                }
+                                if let Some(at) = arg_types.get(1) {
+                                    if !matches!(at, TipoSem::Desconocido | TipoSem::Texto) {
+                                        self.error(
+                                            CausaError::TipoParametroIncompatible {
+                                                funcion: nombre.clone(),
+                                                parametro: "arg1".to_string(),
+                                                esperado: "texto".to_string(),
+                                                obtenido: at.nombre(),
+                                            },
+                                            *linea,
+                                            *columna,
+                                        );
+                                    }
+                                }
+                                if let Some(at) = arg_types.get(2) {
+                                    if !matches!(
+                                        at,
+                                        TipoSem::Desconocido
+                                            | TipoSem::Lista(_)
+                                            | TipoSem::Arreglo(_, _)
+                                            | TipoSem::Nulo
+                                    ) {
+                                        self.error(
+                                            CausaError::TipoParametroIncompatible {
+                                                funcion: nombre.clone(),
+                                                parametro: "arg2".to_string(),
+                                                esperado: "lista".to_string(),
+                                                obtenido: at.nombre(),
+                                            },
+                                            *linea,
+                                            *columna,
+                                        );
+                                    }
+                                }
+                                if argumentos.len() == 4 {
+                                    if let Some(at) = arg_types.get(3) {
+                                        if !matches!(at, TipoSem::Desconocido | TipoSem::Texto) {
+                                            self.error(
+                                                CausaError::TipoParametroIncompatible {
+                                                    funcion: nombre.clone(),
+                                                    parametro: "arg3".to_string(),
+                                                    esperado: "texto".to_string(),
+                                                    obtenido: at.nombre(),
+                                                },
+                                                *linea,
+                                                *columna,
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                            // Tipo de retorno dinámico; si el literal tipo_retorno es conocido, inferir.
+                            let ret_lit = if argumentos.len() == 4 {
+                                match &argumentos[3] {
+                                    Expresion::Literal {
+                                        valor: Valor::Texto(valor),
+                                        ..
+                                    } => Some(valor.as_str()),
+                                    _ => None,
+                                }
+                            } else {
+                                Some("entero")
+                            };
+                            match ret_lit {
+                                Some("entero") => TipoSem::Entero,
+                                Some("logico") => TipoSem::Logico,
+                                Some("real") => TipoSem::Real,
+                                Some("decimal") => TipoSem::Decimal,
+                                Some("texto") => TipoSem::Texto,
+                                Some("nulo") | Some("vacío") => TipoSem::Nulo,
+                                _ => TipoSem::Desconocido,
+                            }
+                        }
+                        _ => TipoSem::Desconocido,
+                    }
                 } else if let Some((params, mut retorno)) = callee {
                     // Compatibilidad: si el retorno desde ámbito es desconocido,
                     // preservar retorno conocido de la firma registrada (p.ej.
