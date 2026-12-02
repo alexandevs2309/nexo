@@ -47,13 +47,17 @@ No hay conversión silenciosa entre tipos incompatibles. Tipos no admitidos como
 - `tipo_retorno` desconocido => `E1075`.
 - El identificador de biblioteca inválido/descargado => `E1073`/`E1074`.
 
-## 5. Memoria y seguridad
+## 5. Memoria, ownership y seguridad
 
-- **Argumentos texto:** `CString` vivo durante toda la invocación. El callee no debe retener el puntero.
-- **Retorno texto:** BASILISCO lee con `CStr::from_ptr` y copia a `String`. No libera el puntero. Contrato: puntero válido, NUL-terminated, legible durante la conversión. Punteros retornados por `malloc` no liberados por callee son fuga de responsabilidad del callee (límite documentado).
-- **Bibliotecas:** `Arc<Library>` evita descarga efectiva durante llamada en curso. `descargar_ffi` elimina id del registro.
-- **Pánico Rust:** llamadas libffi envueltas con `catch_unwind`; pánico no controlado => `E1080`. No impide abort/segfault nativo.
-- **Límites de seguridad:** BASILISCO no puede validar punteros arbitrarios devueltos por C ni impedir UB/corrupción en código nativo. FFI convencional no es sandbox. Código nativo no confiable requiere aislamiento por proceso (fuera de alcance Fase 11).
+> **Advertencia:** FFI C ABI es **convencional y no sandbox**. Código nativo erróneo o malicioso puede causar UB, corrupción de memoria, deadlocks o abortar el proceso. No usar con bibliotecas no confiables sin aislamiento por proceso (fuera de alcance).
+
+- **Argumentos texto:** BASILISCO crea un `CString` (UTF-8 NUL-terminated) que vive durante toda la invocación. El callee **no debe** retener, modificar ni liberar ese puntero después de retornar.
+- **Retorno texto (`const char*`):** BASILISCO lee con `CStr::from_ptr` y **copia** el contenido a `String`. BASILISCO **no libera** el puntero. Contrato del callee: puntero no nulo, válido, NUL-terminated y legible durante la conversión. Si el callee retorna memoria `malloc` que espera liberar el llamador, habrá fuga (responsabilidad del callee/límite documentado). Puntero nulo => `E1079`.
+- **UTF-8 inválido en retorno texto:** política actual de implementación: se copia con `to_string_lossy()` (reemplazo U+FFFD), no se produce error. Esta política es explícita pero puede cambiar en una versión futura si se decide endurecer; no depender de ella para validar datos binarios/opacos.
+- **Bibliotecas:** `Arc<Library>` evita descarga efectiva durante una llamada en curso. `descargar_ffi` elimina el id del registro; ids viejos quedan inválidos/descargados.
+- **Registro:** global por proceso (estado estático). No está aislado por contexto de ejecución BASILISCO.
+- **Pánico Rust:** llamadas libffi envueltas con `catch_unwind`; pánico no controlado en la frontera => `E1080`. **No** impide abort/segfault/UB nativo.
+- **Firma ABI:** BASILISCO no valida la firma C real del símbolo (limitación ABI C dinámica). Una firma incompatible puede causar UB nativo; el programa debe coincidir exactamente con la firma C.
 
 ## 6. Errores y diagnósticos
 
@@ -101,11 +105,34 @@ Normalización paridad TW↔VM: categoría `FfiInvalido`, subcausa = código, de
 | Buffers/memoria raw | no | UNSUPPORTED |
 | Aislamiento de código nativo | no | UNSUPPORTED (requiere arquitectura proceso aislado) |
 
-## 9. Limitaciones
+## 9. Ejemplo mínimo (Linux)
 
-- No validación de firma C real del símbolo (riesgo UB si el programa no coincide con ABI C).
-- No callbacks, structs, variádicos, punteros opacos, buffers raw.
-- Retorno texto: copia sin liberar; puntero nulo rechazado; puntero inválido/UTF-8 no válido puede causar comportamiento definido por contrato de CStr/to_string_lossy (se copia con reemplazo de UTF-8 inválido).
-- `descargar_ffi` invalida id; no garantiza que código C haya liberado sus propios recursos.
-- FFI global por proceso (registro estático), no aislado por contexto de ejecución BASILISCO.
-- No sandbox: crashes/UB nativos pueden terminar el proceso.
+```c
+// suma.c
+long long sumar(long long a, long long b) { return a + b; }
+```
+
+```bash
+cc -shared -fPIC -o libsuma.so suma.c
+```
+
+```bsk
+funcion main() -> entero {
+  sea lib = cargar_ffi("./libsuma.so")
+  sea r = llamar_ffi(lib, "sumar", [20, 22], "entero")
+  descargar_ffi(lib)
+  retornar r
+}
+```
+
+> La firma BASILISCO debe coincidir exactamente con la firma C. Un mismatch puede causar UB nativo.
+
+## 10. Limitaciones
+
+- **Sin sandbox:** UB/crash nativo puede terminar el proceso. No usar con código nativo no confiable sin aislamiento por proceso.
+- **Sin validación de firma C real:** la aridad/tipos ABI se construyen desde los argumentos BASILISCO y `tipo_retorno`; no hay metadata C para validar la firma real.
+- **No soportado:** callbacks C→BASILISCO, structs, variádicos, punteros opacos, buffers raw, aislamiento por contexto.
+- **Retorno texto:** BASILISCO copia y no libera; puntero nulo rechazado; UTF-8 inválido se reemplaza con `to_string_lossy()` (política actual).
+- **Ciclo de vida:** `descargar_ffi` invalida el id; no libera recursos internos del lado C.
+- **Registro global por proceso:** no aislado por ejecución/concurrencia lógica de BASILISCO.
+- **Plataforma:** verificado en Linux x86_64; otros targets por diseño libloading/libffi, **no certificados** en este reporte.
