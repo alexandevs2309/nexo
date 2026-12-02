@@ -47,6 +47,10 @@ I/O de archivos existe como primitivas básicas; HTTP existe solo como **cliente
 ### N5 — Seguridad/límites no documentados (MEDIO)
 - No doc clara sobre bloqueo, DNS/red externo, TLS, timeouts por defecto de ureq, tamaño respuesta, rutas de archivo.
 
+### N6 — Inconsistencia de validación de ruta (MEDIO, observado)
+- `abrir` abre rutas directamente sin `validar_ruta_archivo` (observado en `evaluador.rs`), mientras `existe_archivo/leer_archivo/escribir_archivo` sí usan `validar_ruta_archivo`.
+- Implicación: política de sandbox de rutas no es uniforme. Corregir requiere decisión de compatibilidad/seguridad (puede romper programas que abren rutas fuera de cwd/root). Documentado como hallazgo; no cambiado en este slice.
+
 ## 4. Evaluación C3
 
 | Criterio | Estado |

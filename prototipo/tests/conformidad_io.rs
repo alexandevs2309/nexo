@@ -61,3 +61,56 @@ fn cerrar_y_usar_es_error() {
     assert!(ejecutar(&fuente).is_err());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn leer_todo_devuelve_contenido() {
+    let dir = dir_temporal();
+    let ruta = dir.join("todo.txt");
+    let ruta_str = ruta.to_string_lossy().replace('\\', "/");
+    let fuente = format!(
+        "sea f = abrir(\"{ruta}\", \"escribir\")\nescribir_linea(f, \"a\")\nescribir_linea(f, \"b\")\ncerrar(f)\nsea g = abrir(\"{ruta}\", \"leer\")\nsea t = leer_todo(g)\ncerrar(g)\nt",
+        ruta = ruta_str
+    );
+    let v = ejecutar(&fuente).expect("sin error").expect("valor");
+    match v {
+        Valor::Texto(s) => {
+            assert!(s.contains("a"));
+            assert!(s.contains("b"));
+        }
+        otro => panic!("esperaba texto, got {otro:?}"),
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn existe_archivo_y_helpers_ruta() {
+    // Helpers usan validar_ruta_archivo (raíz proyecto/cwd); crear dentro de cwd.
+    let base = std::env::current_dir().unwrap().join("target").join("tmp-c3-io");
+    fs::create_dir_all(&base).unwrap();
+    let ruta = base.join(format!("helper-{}.txt", std::process::id()));
+    let ruta_str = ruta.to_string_lossy().replace('\\', "/");
+    let fuente = format!(
+        "escribir_archivo(\"{ruta}\", \"hola\")\nsea e = existe_archivo(\"{ruta}\")\nsea t = leer_archivo(\"{ruta}\")\n[e, t]",
+        ruta = ruta_str
+    );
+    let v = ejecutar(&fuente).expect("sin error").expect("valor");
+    match v {
+        Valor::Lista(items) | Valor::Arreglo(items) => {
+            assert_eq!(items[0], Valor::Logico(true));
+            assert_eq!(items[1], Valor::Texto("hola".into()));
+        }
+        otro => panic!("esperaba lista/arreglo, got {otro:?}"),
+    }
+    let _ = fs::remove_file(&ruta);
+}
+
+#[test]
+fn existe_archivo_falso_para_inexistente() {
+    let base = std::env::current_dir().unwrap().join("target").join("tmp-c3-io");
+    fs::create_dir_all(&base).unwrap();
+    let ruta = base.join(format!("nope-{}.txt", std::process::id()));
+    let ruta_str = ruta.to_string_lossy().replace('\\', "/");
+    let fuente = format!("existe_archivo(\"{ruta}\")", ruta = ruta_str);
+    let v = ejecutar(&fuente).expect("sin error").expect("valor");
+    assert_eq!(v, Valor::Logico(false));
+}
