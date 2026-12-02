@@ -33,7 +33,7 @@
 - **Buffer ilimitado:** `enviar` no aplica backpressure/bounded capacity.
 - **Orden entre productores:** no determinista cuando múltiples tareas envían concurrentemente; la suma/contenido puede verificarse, el orden no debe asumirse.
 - **Multi-receptor:** varios receptores compiten por mensajes (cada mensaje se entrega a un receptor). No documentar como broadcast.
-- **Estado compartido:** globals/salida/canales se comparten según implementación VM/TW; no asumir seguridad de carrera para mutación arbitraria de estado fuera de primitivas de canal/tarea.
+- **Estado compartido:** globals/salida/canales se comparten según implementación VM/TW. `Valor` clona superficialmente variantes con `Arc` interior (celdas/archivos/entornos de clausura/módulos); mutación concurrente sobre ese estado es avanzada y no endurecida. Usar canales como mecanismo principal de coordinación.
 - **Diagnósticos:** varios errores de concurrencia se reportan hoy como `NoSoportado` con mensaje; códigos estables específicos son mejora pendiente (C2.2).
 - **Escalabilidad:** cada tarea crea un hilo OS; no apto para miles de tareas livianas.
 
