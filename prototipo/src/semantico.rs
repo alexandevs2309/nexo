@@ -2972,22 +2972,31 @@ impl ContextoSemantico {
                     // (paquetes instalados, rutas simples) usada por el runtime.
                     self.errores.truncate(errores_antes);
                     let mut candidatos: Vec<std::path::PathBuf> = Vec::new();
-                    if let Some(p) = crate::paquetes::resolver_desde_bloqueo(&ruta) {
+                    let base_proyecto = self
+                        .cargador
+                        .as_ref()
+                        .and_then(|c| c.lock().ok().map(|g| g.root().to_path_buf()));
+                    if let Some(bp) = &base_proyecto {
+                        if let Some(p) = crate::paquetes::resolver_desde_bloqueo_en(&ruta, bp) {
+                            candidatos.push(p);
+                        }
+                    } else if let Some(p) = crate::paquetes::resolver_desde_bloqueo(&ruta) {
                         candidatos.push(p);
                     }
-                    let base = std::path::PathBuf::from(&ruta);
-                    candidatos.extend([
-                        std::path::PathBuf::from(format!("{}.bsk", ruta)),
-                        base.join("lib.bsk"),
-                        base.join("src").join("lib.bsk"),
-                        std::path::PathBuf::from("paquetes")
-                            .join(&ruta)
-                            .join("lib.bsk"),
-                        std::path::PathBuf::from("vendor")
-                            .join(&ruta)
-                            .join("lib.bsk"),
-                        base,
-                    ]);
+                    let base_ruta = std::path::PathBuf::from(&ruta);
+                    let prefijos: Vec<std::path::PathBuf> = if let Some(bp) = &base_proyecto {
+                        vec![bp.clone(), std::path::PathBuf::from(".")]
+                    } else {
+                        vec![std::path::PathBuf::from(".")]
+                    };
+                    for p in prefijos {
+                        candidatos.push(p.join(format!("{}.bsk", ruta)));
+                        candidatos.push(p.join(&ruta).join("lib.bsk"));
+                        candidatos.push(p.join(&ruta).join("src").join("lib.bsk"));
+                        candidatos.push(p.join("paquetes").join(&ruta).join("lib.bsk"));
+                        candidatos.push(p.join("vendor").join(&ruta).join("lib.bsk"));
+                    }
+                    candidatos.push(base_ruta);
                     for cand in candidatos {
                         if !cand.is_file() {
                             continue;
@@ -5988,7 +5997,7 @@ pub fn sigma_tiene_params_libres_objetivo(
 }
 
 /// Detecta crecimiento polimórfico en σ: un parámetro objetivo T se liga a un
-/// tipo que contiene estructuralmente a T (p.ej. T -> lista<T>), lo que implica
+/// tipo que contiene estructuralmente a `T` (p.ej. `T -> lista<T>`), lo que implica
 /// recursión polimórfica. La ligadura identidad T -> T no se considera crecimiento.
 pub fn sigma_crecimiento_polimorfico(
     sigma: &HashMap<TipoParamId, TipoSem>,

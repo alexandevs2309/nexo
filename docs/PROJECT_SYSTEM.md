@@ -172,52 +172,37 @@ bsk run src/main.bsk   # explícito
 
 | Comando | Estado | Descripción |
 |---|---|---|
-| `bsk run` | IMPLEMENTADO | Ejecuta el proyecto usando la VM |
+| `bsk run` | IMPLEMENTADO | Ejecuta el proyecto usando la VM (fallback controlado al tree-walk) |
 | `bsk run --motor=arbol` | IMPLEMENTADO | Ejecuta con el evaluador tree-walk |
-| `bsk analizar` | IMPLEMENTADO | Análisis semántico sin ejecutar |
-| `bsk formatear` | IMPLEMENTADO (sin comentarios) | Formatea el código fuente |
-| `bsk build` | AUSENTE | Compilar a binario nativo o WASM |
-| `bsk test` | PARCIAL | Ejecuta pruebas del proyecto |
+| `bsk check/analizar` | IMPLEMENTADO | Análisis léxico/sintáctico/semántico/HIR/MIR sin ejecutar |
+| `bsk fmt/formatear` | IMPLEMENTADO | Formatea código fuente |
+| `bsk build/compilar` | IMPLEMENTADO (subconjunto) | Compila a backend nativo vía Rust/rustc |
+| `bsk test/probar` | IMPLEMENTADO (básico) | Descubre y ejecuta archivos `.bsk` recursivamente |
 
-El comando `bsk build` es el puente hacia los backends compilados. Depende de que el backend nativo soporte todos los tipos (GAP-042), lo que a su vez depende del sistema de tipos avanzado (Etapa 4 del ROADMAP).
+`bsk build` requiere toolchain Rust/rustc disponible; es flujo de compilación/desarrollo, no requisito para ejecutar programas `.bsk` con el binario instalado.
 
 ---
 
 ## 8. Pruebas
 
-### Estado actual: PARCIAL
+### Estado actual: IMPLEMENTADO (básico)
 
-El comando `bsk probar [ruta]` existe en la CLI (`cli.rs`). Sin embargo, no hay todavía un marco de pruebas dedicado para proyectos BASILISCO: las pruebas del lenguaje usan `cargo test` de Rust.
+`bsk test/probar [ruta]` descubre archivos `.bsk` recursivamente en la ruta indicada (por defecto `.`), los ejecuta con el pipeline normal de BASILISCO y reporta OK/FAIL con código de salida no cero ante fallos.
 
-**Diseño deseado para proyectos BASILISCO:**
-
-```bash
-bsk test                    # ejecutar todas las pruebas en pruebas/
-bsk test --filtro nombre    # filtrar por nombre
-```
-
-Cada archivo en `pruebas/` sería un módulo de pruebas:
-```basilisco
-# pruebas/prueba_suma.bsk
-funcion test_suma() {
-  afirmar(2 + 2 == 4)
-  afirmar(suma(3, 4) == 7)
-}
-```
-
-Depende de: función `afirmar()` en stdlib (hoy existe como builtin), runner que recolecte funciones con prefijo `test_`, reporte de resultados.
+**Limitaciones actuales:**
+- No hay framework de aserciones/runners por función `test_*` dedicado.
+- No hay filtrado por nombre ni reporte estructurado avanzado.
+- La suite interna del lenguaje/compilador sigue usando `cargo test` en el repositorio de desarrollo; eso no es requisito para el usuario final del CLI.
 
 ---
 
 ## 9. Dependencias actuales del sistema
 
-Para que este sistema de proyectos esté completo, se requiere:
-
-| Componente | Estado | Bloquea |
+| Componente | Estado | Notas |
 |---|---|---|
-| Manifiesto TOML completo | AUSENTE | plantillas, configuración avanzada |
-| Sistema de plantillas | AUSENTE | `bsk nuevo --plantilla` |
-| Backend compilado completo | AUSENTE (experimental) | `bsk build` |
-| Marco de pruebas BASILISCO | AUSENTE | `bsk test` real |
-| Módulos jerárquicos | AUSENTE | organización modular avanzada |
-| Unificación de parsers TOML | AUSENTE | coherencia del manifiesto |
+| Manifiesto de proyecto/paquete | IMPLEMENTADO (contrato canónico en evolución) | Vista unificada proyecto+dependencias; validar compatibilidad legacy |
+| Sistema de plantillas | PARCIAL | `bsk nuevo proyecto --plantilla=consola|inventario|tareas` |
+| Backend compilado nativo | IMPLEMENTADO (subconjunto) | `bsk build/compilar` vía rustc; no es WASM completo |
+| Pruebas BASILISCO | IMPLEMENTADO (básico) | `bsk test/probar` ejecuta `.bsk`; falta framework avanzado |
+| Módulos jerárquicos | PARCIAL | Importaciones y cargador existen; faltan capacidades avanzadas |
+| Unificación de parsers TOML | IMPLEMENTADO (0.8.0) | `proyecto.rs` delega en parser canónico de `paquetes.rs` |

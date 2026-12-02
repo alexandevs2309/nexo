@@ -277,7 +277,9 @@ fn vm_debug_detencion_antes_de_ejecutar_y_args_globals() {
                 assert!(
                     globals
                         .iter()
-                        .any(|g| g.valor.contains("10") || g.valor.contains("Nulo") || true)
+                        .any(|g| g.valor.contains("10") || g.valor.contains("Nulo")),
+                    "se esperaba global 10 o Nulo, obtuve: {:?}",
+                    globals.iter().map(|g| &g.valor).collect::<Vec<_>>()
                 );
             }
         }

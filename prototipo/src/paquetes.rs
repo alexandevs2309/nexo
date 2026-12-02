@@ -57,6 +57,8 @@ pub struct Dependencia {
 pub struct Manifiesto {
     pub paquete: Paquete,
     pub dependencias: Vec<Dependencia>,
+    /// Punto de entrada del proyecto (opcional en manifiesto de paquete puro).
+    pub entrada: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +98,7 @@ pub fn parsear_manifiesto(texto: &str) -> Result<Manifiesto, String> {
     let mut tabla = String::new();
     let mut nombre: Option<String> = None;
     let mut version: Option<String> = None;
+    let mut entrada: Option<String> = None;
     let mut dependencias: Vec<Dependencia> = Vec::new();
 
     for (numero, cruda) in texto.lines().enumerate() {
@@ -125,7 +128,7 @@ pub fn parsear_manifiesto(texto: &str) -> Result<Manifiesto, String> {
         }
 
         match tabla.as_str() {
-            "paquete" => match clave {
+            "paquete" | "" => match clave {
                 "nombre" => {
                     if nombre.is_some() {
                         return Err(format!("línea {}: 'nombre' duplicado", numero + 1));
@@ -142,7 +145,23 @@ pub fn parsear_manifiesto(texto: &str) -> Result<Manifiesto, String> {
                         parsear_texto(valor).map_err(|e| format!("línea {}: {e}", numero + 1))?,
                     );
                 }
-                _ => {}
+                "entrada" => {
+                    if entrada.is_some() {
+                        return Err(format!("línea {}: 'entrada' duplicada", numero + 1));
+                    }
+                    entrada = Some(
+                        parsear_texto(valor).map_err(|e| format!("línea {}: {e}", numero + 1))?,
+                    );
+                }
+                _ => {
+                    if tabla.is_empty() {
+                        return Err(format!(
+                            "línea {}: clave fuera de una tabla ([paquete] o [dependencias])",
+                            numero + 1
+                        ));
+                    }
+                    // Claves desconocidas en [paquete] se ignoran por compatibilidad.
+                }
             },
             "dependencias" => {
                 if dependencias.iter().any(|d| d.nombre == clave) {
@@ -156,10 +175,7 @@ pub fn parsear_manifiesto(texto: &str) -> Result<Manifiesto, String> {
                 dependencias.push(dep);
             }
             _ => {
-                return Err(format!(
-                    "línea {}: clave fuera de una tabla ([paquete] o [dependencias])",
-                    numero + 1
-                ));
+                return Err(format!("línea {}: tabla desconocida '{tabla}'", numero + 1));
             }
         }
     }
@@ -177,6 +193,7 @@ pub fn parsear_manifiesto(texto: &str) -> Result<Manifiesto, String> {
     Ok(Manifiesto {
         paquete: Paquete { nombre, version },
         dependencias,
+        entrada,
     })
 }
 
@@ -1274,18 +1291,28 @@ fn construir_dependencia(
 /// directorio de trabajo actual. Devuelve `None` si no hay bloqueo o no figura.
 pub fn resolver_desde_bloqueo(nombre: &str) -> Option<PathBuf> {
     let base = std::env::current_dir().ok()?;
-    let resueltas = leer_bloqueo(&base).ok()??;
+    resolver_desde_bloqueo_en(nombre, &base)
+}
+
+/// Resuelve el nombre de un paquete importado usando `basilisco.lock` en `base`.
+pub fn resolver_desde_bloqueo_en(nombre: &str, base: &Path) -> Option<PathBuf> {
+    let resueltas = leer_bloqueo(base).ok()??;
     let dep = resueltas.into_iter().find(|d| d.nombre == nombre)?;
-    if !dep.ruta.is_file() {
+    let ruta = if dep.ruta.is_absolute() {
+        dep.ruta
+    } else {
+        base.join(dep.ruta)
+    };
+    if !ruta.is_file() {
         return None;
     }
     if !dep.hash.is_empty() {
-        let actual = hash_archivo(&dep.ruta).ok()?;
+        let actual = hash_archivo(&ruta).ok()?;
         if actual != dep.hash {
             return None;
         }
     }
-    Some(dep.ruta)
+    Some(ruta)
 }
 
 /// Comprueba si un nombre de paquete es aceptable.
@@ -2140,6 +2167,8 @@ pub struct ConfigRegistro {
     pub url: String,
     pub habilitado: bool,
     pub prioridad: i32,
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -2219,6 +2248,7 @@ impl ConfigRegistros {
                 url: url.to_string(),
                 habilitado: true,
                 prioridad: 0,
+                token: None,
             },
         );
         if self.predeterminado.is_none() {

@@ -7,6 +7,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -304,15 +305,9 @@ pub fn main() -> ExitCode {
             }
             actualizar_paquetes(args.get(1).map(PathBuf::from))
         }
-        "publish" | "publicar" => {
-            if args.len() > 4 {
-                eprintln!("uso: {COMANDO} publish [ruta] [--clave=<hex32>] [--salida=<archivo>]");
-                return ExitCode::from(2);
-            }
-            publicar_paquete(&args[1..])
-        }
+        "publish" | "publicar" => publicar_paquete(&args[1..]),
         "repl" => repl(),
-        "nuevo" => {
+        "nuevo" | "new" => {
             if args.len() >= 2 && args[1].to_string_lossy() == "proyecto" {
                 // Parsear --plantilla=...
                 let mut plantilla = "consola".to_string();
@@ -575,9 +570,9 @@ pub fn main() -> ExitCode {
             }
             analizar_archivo(Path::new(&args[1]))
         }
-        "inicializar" => {
+        "inicializar" | "init" => {
             if args.len() > 2 {
-                eprintln!("uso: {COMANDO} inicializar [ruta]");
+                eprintln!("uso: {COMANDO} init [ruta]");
                 return ExitCode::from(2);
             }
             inicializar_proyecto(args.get(1).map(PathBuf::from))
@@ -589,9 +584,9 @@ pub fn main() -> ExitCode {
             }
             probar_ruta(args.get(1).map(PathBuf::from))
         }
-        "instalar" => {
+        "instalar" | "install" => {
             if args.len() > 2 {
-                eprintln!("uso: {COMANDO} instalar [ruta-del-proyecto]");
+                eprintln!("uso: {COMANDO} install [ruta-del-proyecto]");
                 return ExitCode::from(2);
             }
             instalar_paquetes(args.get(1).map(PathBuf::from))
@@ -618,6 +613,27 @@ pub fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
             ejecutar_dap()
+        }
+        "doc" | "docs" => {
+            if args.len() > 2 {
+                eprintln!("uso: {COMANDO} doc [ruta-del-proyecto]");
+                return ExitCode::from(2);
+            }
+            generar_docs(args.get(1).map(PathBuf::from))
+        }
+        "doctor" => doctor(),
+        "self-update" | "selfupdate" => self_update(),
+        "login" => cmd_login(&args[1..]),
+        "logout" => cmd_logout(&args[1..]),
+        "whoami" => cmd_whoami(&args[1..]),
+        "search" => cmd_search(&args[1..]),
+        "info" => cmd_info(&args[1..]),
+        "remove" => {
+            if args.len() < 2 {
+                eprintln!("uso: {COMANDO} remove <dependencia>");
+                return ExitCode::from(2);
+            }
+            remover_dependencia(args[1].to_str().unwrap_or(""))
         }
         "paquetes" => {
             if args.len() > 2 {
@@ -987,35 +1003,891 @@ fn depurar_archivo(args: &[OsString]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn generar_docs(ruta: Option<PathBuf>) -> ExitCode {
+    let base =
+        ruta.unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let manifiesto = match crate::proyecto::cargar_manifiesto(&base) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let docs_dir = base.join("docs");
+    if let Err(e) = fs::create_dir_all(&docs_dir) {
+        eprintln!("error: no se pudo crear '{}': {e}", docs_dir.display());
+        return ExitCode::from(1);
+    }
+    let mut md = String::new();
+    md.push_str(&format!("# {}\n\n", manifiesto.nombre));
+    md.push_str(&format!("Versión: `{}`\n\n", manifiesto.version));
+    md.push_str("## Archivos fuente\n\n");
+    let src_dir = base.join("src");
+    if src_dir.is_dir()
+        && let Ok(entries) = fs::read_dir(&src_dir)
+    {
+        let mut files: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        files.sort();
+        for p in files {
+            if p.extension().and_then(|e| e.to_str()) == Some("bsk") {
+                md.push_str(&format!(
+                    "- `{}`\n",
+                    p.strip_prefix(&base).unwrap_or(&p).display()
+                ));
+            }
+        }
+    }
+    md.push_str("\n## Uso\n\n```bash\nbsk run\nbsk test\nbsk check src/main.bsk\n```\n");
+    let out = docs_dir.join("README.md");
+    if let Err(e) = fs::write(&out, md) {
+        eprintln!("error: no se pudo escribir '{}': {e}", out.display());
+        return ExitCode::from(1);
+    }
+    println!("Documentación generada: {}", out.display());
+    ExitCode::SUCCESS
+}
+
+fn doctor() -> ExitCode {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    println!("BASILISCO doctor");
+    println!("  version: {}", env!("CARGO_PKG_VERSION"));
+    println!("  comando: {COMANDO} (alias {ALIAS})");
+    println!("  cwd: {}", cwd.display());
+    match crate::proyecto::cargar_manifiesto(&cwd) {
+        Ok(m) => {
+            println!("  proyecto: {} v{}", m.nombre, m.version);
+            println!("  entrada: {}", m.entrada);
+        }
+        Err(_) => println!("  proyecto: no se detectó basilisco.toml en el directorio actual"),
+    }
+    let lock = cwd.join(BLOQUEO);
+    println!(
+        "  lockfile: {}",
+        if lock.exists() { "presente" } else { "ausente" }
+    );
+    let cfg = crate::paquetes::ConfigRegistros::cargar(&cwd).unwrap_or_default();
+    println!("  registros configurados: {}", cfg.registros.len());
+    for (alias, r) in &cfg.registros {
+        println!("    - {} ({}) {}", alias, r.registry_id, r.url);
+    }
+    let rustc = std::process::Command::new("rustc")
+        .arg("--version")
+        .output();
+    match rustc {
+        Ok(o) if o.status.success() => {
+            println!("  rustc: {}", String::from_utf8_lossy(&o.stdout).trim())
+        }
+        _ => println!(
+            "  rustc: no disponible (solo requerido para desarrollo interno/backend nativo)"
+        ),
+    }
+    let node = std::process::Command::new("node").arg("--version").output();
+    match node {
+        Ok(o) if o.status.success() => {
+            println!("  node: {}", String::from_utf8_lossy(&o.stdout).trim())
+        }
+        _ => {
+            println!("  node: no disponible (requerido para backend WASM/diferencial multibackend)")
+        }
+    }
+    println!("  estado: OK (diagnóstico informativo; no modifica archivos)");
+    ExitCode::SUCCESS
+}
+
+fn self_update() -> ExitCode {
+    println!("bsk self-update");
+    println!("  version actual: {}", env!("CARGO_PKG_VERSION"));
+    let manifest_url = std::env::var("BSK_UPDATE_MANIFEST").ok();
+    let Some(manifest_url) = manifest_url else {
+        println!("  estado: no hay canal de actualización configurado.");
+        println!(
+            "  configure BSK_UPDATE_MANIFEST (file:// o URL de prueba controlada) con {{version,url,sha256,signature}}."
+        );
+        println!(
+            "  configure BSK_UPDATE_PUBLIC_KEY (hex ed25519) para verificar autenticidad del manifiesto."
+        );
+        println!("  no se contactan servidores públicos por defecto.");
+        return ExitCode::from(1);
+    };
+    let texto = if let Some(path) = manifest_url.strip_prefix("file://") {
+        match fs::metadata(path) {
+            Ok(m) if m.len() > 1024 * 1024 => {
+                eprintln!("error: manifiesto de actualización excede 1MiB");
+                return ExitCode::from(1);
+            }
+            Ok(_) => {}
+            Err(e) => {
+                eprintln!("error: no se pudo leer manifiesto: {e}");
+                return ExitCode::from(1);
+            }
+        }
+        match fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("error: no se pudo leer manifiesto: {e}");
+                return ExitCode::from(1);
+            }
+        }
+    } else if manifest_url.starts_with("http://127.0.0.1")
+        || manifest_url.starts_with("http://localhost")
+        || manifest_url.starts_with("https://")
+    {
+        match ureq::get(&manifest_url).call() {
+            Ok(r) => match r.into_body().read_to_string() {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::from(1);
+                }
+            },
+            Err(e) => {
+                eprintln!("error: no se pudo obtener manifiesto: {e}");
+                return ExitCode::from(1);
+            }
+        }
+    } else {
+        eprintln!("error: esquema de manifiesto no permitido (use file://, localhost, o https)");
+        return ExitCode::from(1);
+    };
+    let v: serde_json::Value = match serde_json::from_str(&texto) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("error: manifiesto inválido: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let version = v.get("version").and_then(|x| x.as_str()).unwrap_or("");
+    let url = v.get("url").and_then(|x| x.as_str()).unwrap_or("");
+    let sha = v.get("sha256").and_then(|x| x.as_str()).unwrap_or("");
+    let signature = v.get("signature").and_then(|x| x.as_str()).unwrap_or("");
+    if version.is_empty() || url.is_empty() || sha.is_empty() {
+        eprintln!("error: manifiesto de actualización incompleto (version,url,sha256)");
+        return ExitCode::from(1);
+    }
+    let actual = env!("CARGO_PKG_VERSION");
+    match (
+        semver::Version::parse(actual),
+        semver::Version::parse(version),
+    ) {
+        (Ok(a), Ok(b)) => {
+            if b < a {
+                eprintln!(
+                    "error: downgrade rechazado ({actual} -> {version}); conserve la versión actual"
+                );
+                return ExitCode::from(1);
+            }
+            if b == a {
+                println!("  estado: ya estás en la versión actual ({actual})");
+                return ExitCode::SUCCESS;
+            }
+        }
+        _ => {
+            if version == actual {
+                println!("  estado: ya estás en la versión actual ({actual})");
+                return ExitCode::SUCCESS;
+            }
+            eprintln!(
+                "error: versión de manifiesto no comparable como semver ({version}); actualización rechazada por seguridad"
+            );
+            return ExitCode::from(1);
+        }
+    }
+    let trusted_key_hex = std::env::var("BSK_UPDATE_PUBLIC_KEY").ok().or_else(|| {
+        std::env::var("BSK_UPDATE_PUBLIC_KEY_FILE")
+            .ok()
+            .and_then(|p| fs::read_to_string(p).ok().map(|s| s.trim().to_string()))
+    });
+    let Some(trusted_key_hex) = trusted_key_hex else {
+        eprintln!(
+            "error: falta BSK_UPDATE_PUBLIC_KEY/BSK_UPDATE_PUBLIC_KEY_FILE; no se confía en manifiesto sin clave de confianza"
+        );
+        return ExitCode::from(1);
+    };
+    if signature.is_empty() {
+        eprintln!("error: manifiesto sin signature; autenticidad no verificable");
+        return ExitCode::from(1);
+    }
+    let pk_bytes = match hex::decode(trusted_key_hex.trim()) {
+        Ok(b) => b,
+        Err(_) => {
+            eprintln!("error: clave pública inválida (hex)");
+            return ExitCode::from(1);
+        }
+    };
+    let pk_arr: [u8; 32] = match pk_bytes.as_slice().try_into() {
+        Ok(a) => a,
+        Err(_) => {
+            eprintln!("error: clave pública inválida (32 bytes)");
+            return ExitCode::from(1);
+        }
+    };
+    let vk = match ed25519_dalek::VerifyingKey::from_bytes(&pk_arr) {
+        Ok(k) => k,
+        Err(_) => {
+            eprintln!("error: clave pública ed25519 inválida");
+            return ExitCode::from(1);
+        }
+    };
+    let sig_bytes = match hex::decode(signature.trim()) {
+        Ok(b) => b,
+        Err(_) => {
+            eprintln!("error: signature inválida (hex)");
+            return ExitCode::from(1);
+        }
+    };
+    let sig_arr: [u8; 64] = match sig_bytes.as_slice().try_into() {
+        Ok(a) => a,
+        Err(_) => {
+            eprintln!("error: signature inválida (64 bytes)");
+            return ExitCode::from(1);
+        }
+    };
+    let sig = ed25519_dalek::Signature::from_bytes(&sig_arr);
+    let msg = format!("{version}\n{url}\n{sha}");
+    if vk.verify_strict(msg.as_bytes(), &sig).is_err() {
+        eprintln!("error: firma de manifiesto inválida; actualización rechazada");
+        return ExitCode::from(1);
+    }
+    println!("  firma de manifiesto: OK");
+    println!("  actualización disponible: {actual} -> {version}");
+    const MAX_UPDATE_BYTES: usize = 256 * 1024 * 1024;
+    let bytes = if let Some(path) = url.strip_prefix("file://") {
+        match fs::metadata(path) {
+            Ok(m) if m.len() > MAX_UPDATE_BYTES as u64 => {
+                eprintln!(
+                    "error: artefacto de actualización excede límite de {MAX_UPDATE_BYTES} bytes"
+                );
+                return ExitCode::from(1);
+            }
+            Ok(_) => {}
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(1);
+            }
+        }
+        match fs::read(path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(1);
+            }
+        }
+    } else if url.starts_with("http://127.0.0.1")
+        || url.starts_with("http://localhost")
+        || url.starts_with("https://")
+    {
+        match ureq::get(url).call() {
+            Ok(r) => {
+                let mut buf = Vec::new();
+                let mut reader = r.into_body().into_reader();
+                let mut chunk = [0u8; 8192];
+                loop {
+                    match std::io::Read::read(&mut reader, &mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            if buf.len() + n > MAX_UPDATE_BYTES {
+                                eprintln!(
+                                    "error: artefacto de actualización excede límite de {MAX_UPDATE_BYTES} bytes"
+                                );
+                                return ExitCode::from(1);
+                            }
+                            buf.extend_from_slice(&chunk[..n]);
+                        }
+                        Err(e) => {
+                            eprintln!("error: {e}");
+                            return ExitCode::from(1);
+                        }
+                    }
+                }
+                buf
+            }
+            Err(e) => {
+                eprintln!("error: descarga fallida: {e}");
+                return ExitCode::from(1);
+            }
+        }
+    } else {
+        eprintln!("error: URL de actualización no permitida");
+        return ExitCode::from(1);
+    };
+    if bytes.len() > MAX_UPDATE_BYTES {
+        eprintln!("error: artefacto de actualización excede límite de {MAX_UPDATE_BYTES} bytes");
+        return ExitCode::from(1);
+    }
+    let got = crate::paquetes::sha256_hex(&bytes);
+    if got != sha {
+        eprintln!(
+            "error: sha256 inválido (esperado {sha}, obtenido {got}); se conserva instalación actual"
+        );
+        return ExitCode::from(1);
+    }
+    let destino = std::env::var("BSK_SELF_UPDATE_DEST")
+        .ok()
+        .map(PathBuf::from);
+    let Some(destino) = destino else {
+        println!("  verificación: OK (firma+sha256 válidos)");
+        println!(
+            "  estado: descarga verificada; no se aplicó automáticamente (defina BSK_SELF_UPDATE_DEST para aplicar en entorno controlado)"
+        );
+        return ExitCode::SUCCESS;
+    };
+    if let Some(parent) = destino.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(e) = fs::create_dir_all(parent)
+    {
+        eprintln!("error: no se pudo preparar directorio destino: {e}");
+        return ExitCode::from(1);
+    }
+    for p in [
+        destino.as_path(),
+        &destino.with_extension("update.lock"),
+        &destino.with_extension("update.tmp"),
+        &destino.with_extension("bak"),
+    ] {
+        if let Ok(m) = fs::symlink_metadata(p)
+            && m.file_type().is_symlink()
+        {
+            eprintln!(
+                "error: ruta de actualización es symlink, rechazado por seguridad: {}",
+                p.display()
+            );
+            return ExitCode::from(1);
+        }
+    }
+    let lock_path = destino.with_extension("update.lock");
+    let mut lock_file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock_path);
+    if let Err(e) = &lock_file
+        && e.kind() == std::io::ErrorKind::AlreadyExists
+    {
+        let stale = fs::metadata(&lock_path)
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok())
+            .map(|d| d.as_secs() > 1800)
+            .unwrap_or(false);
+        if stale {
+            let _ = fs::remove_file(&lock_path);
+            lock_file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&lock_path);
+        }
+    }
+    let lock_file = match lock_file {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!(
+                "error: no se pudo adquirir lock de actualización ({}): {e}",
+                lock_path.display()
+            );
+            eprintln!(
+                "  hint: si no hay otra actualización en curso, elimine el lock obsoleto manualmente"
+            );
+            return ExitCode::from(1);
+        }
+    };
+    struct LockGuard(PathBuf);
+    impl Drop for LockGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+    let _lock_guard = LockGuard(lock_path.clone());
+    drop(lock_file);
+
+    let tmp = destino.with_extension("update.tmp");
+    let backup = destino.with_extension("bak");
+    match fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&tmp)
+    {
+        Ok(mut f) => {
+            use std::io::Write;
+            if let Err(e) = f.write_all(&bytes) {
+                eprintln!("error: no se pudo escribir actualización: {e}");
+                let _ = fs::remove_file(&tmp);
+                return ExitCode::from(1);
+            }
+            if let Err(e) = f.sync_all() {
+                eprintln!("error: no se pudo sincronizar actualización: {e}");
+                let _ = fs::remove_file(&tmp);
+                return ExitCode::from(1);
+            }
+        }
+        Err(e) => {
+            eprintln!("error: no se pudo escribir actualización: {e}");
+            return ExitCode::from(1);
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755));
+    }
+    let mut tenia_backup = false;
+    if destino.exists() {
+        if let Err(e) = fs::rename(&destino, &backup) {
+            eprintln!("error: no se pudo respaldar binario actual: {e}");
+            let _ = fs::remove_file(&tmp);
+            return ExitCode::from(1);
+        }
+        tenia_backup = true;
+    }
+    if let Err(e) = fs::rename(&tmp, &destino) {
+        eprintln!("error: no se pudo aplicar actualización: {e}");
+        if tenia_backup && backup.exists() {
+            if let Err(re) = fs::rename(&backup, &destino) {
+                eprintln!(
+                    "error crítico: rollback falló ({re}); intervención manual requerida en {}",
+                    destino.display()
+                );
+            } else {
+                eprintln!("  rollback: restaurado binario anterior");
+            }
+        }
+        let _ = fs::remove_file(&tmp);
+        return ExitCode::from(1);
+    }
+    #[cfg(unix)]
+    if let Some(parent) = destino.parent()
+        && let Ok(dir) = fs::File::open(parent)
+    {
+        let _ = dir.sync_all();
+    }
+    println!("  actualizado a {version} en {}", destino.display());
+    if tenia_backup {
+        println!("  respaldo: {}", backup.display());
+    }
+    println!(
+        "  nota: rollback automático solo es best-effort ante fallo de rename final; no se garantiza ante interrupción externa."
+    );
+    ExitCode::SUCCESS
+}
+
+fn registry_flag(args: &[OsString]) -> Option<String> {
+    for a in args {
+        let s = a.to_string_lossy();
+        if let Some(v) = s.strip_prefix("--registry=") {
+            return Some(v.to_string());
+        }
+    }
+    std::env::var("BSK_REGISTRY").ok()
+}
+
+fn arg_flag(args: &[OsString], name: &str) -> Option<String> {
+    let prefix = format!("--{name}=");
+    for a in args {
+        let s = a.to_string_lossy();
+        if let Some(v) = s.strip_prefix(&prefix) {
+            return Some(v.to_string());
+        }
+    }
+    None
+}
+
+fn resolver_registro(
+    base: &Path,
+    args: &[OsString],
+) -> Result<(String, paquetes::ConfigRegistro), String> {
+    let cfg = paquetes::ConfigRegistros::cargar(base)?;
+    if let Some(alias) = registry_flag(args) {
+        let r = cfg
+            .obtener(&alias)
+            .ok_or_else(|| format!("registro no encontrado: {alias}"))?
+            .clone();
+        return Ok((alias, r));
+    }
+    if let Some(alias) = cfg.predeterminado.clone() {
+        let r = cfg
+            .obtener(&alias)
+            .ok_or_else(|| "registro predeterminado inválido".to_string())?
+            .clone();
+        return Ok((alias, r));
+    }
+    Err("no hay registros configurados; use `bsk registry add <alias> <id> <url>`".to_string())
+}
+
+fn cmd_login(args: &[OsString]) -> ExitCode {
+    let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let (alias, mut reg) = match resolver_registro(&base, args) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let user = arg_flag(args, "user").or_else(|| std::env::var("BSK_USER").ok());
+    let pass = arg_flag(args, "password").or_else(|| std::env::var("BSK_PASSWORD").ok());
+    let (Some(user), Some(pass)) = (user, pass) else {
+        eprintln!("uso: {COMANDO} login --registry=<alias> --user=<usuario> --password=<clave>");
+        eprintln!("también puede usar BSK_USER/BSK_PASSWORD y BSK_REGISTRY");
+        return ExitCode::from(2);
+    };
+    let url = format!("{}/api/v1/auth/token", reg.url.trim_end_matches('/'));
+    let body = serde_json::json!({"username": user, "password": pass});
+    let resp = match ureq::post(&url)
+        .header("Content-Type", "application/json")
+        .send(body.to_string())
+    {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: login falló: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let texto = match resp.into_body().read_to_string() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let v: serde_json::Value = match serde_json::from_str(&texto) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("error: respuesta inválida: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let token = v
+        .get("data")
+        .and_then(|d| d.get("token"))
+        .and_then(|t| t.as_str())
+        .or_else(|| v.get("token").and_then(|t| t.as_str()));
+    let Some(token) = token else {
+        eprintln!("error: el registro no devolvió token");
+        return ExitCode::from(1);
+    };
+    reg.token = Some(token.to_string());
+    let mut cfg = paquetes::ConfigRegistros::cargar(&base).unwrap_or_default();
+    cfg.registros.insert(alias.clone(), reg);
+    if cfg.predeterminado.is_none() {
+        cfg.predeterminado = Some(alias.clone());
+    }
+    if let Err(e) = cfg.guardar(&base) {
+        eprintln!("error: no se pudo guardar token: {e}");
+        return ExitCode::from(1);
+    }
+    println!("login OK: registro '{alias}'");
+    ExitCode::SUCCESS
+}
+
+fn cmd_logout(args: &[OsString]) -> ExitCode {
+    let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let (alias, mut reg) = match resolver_registro(&base, args) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    if let Some(token) = reg.token.clone() {
+        let url = format!("{}/api/v1/auth/revoke", reg.url.trim_end_matches('/'));
+        let _ = ureq::post(&url)
+            .header("Authorization", &format!("Bearer {token}"))
+            .send_empty();
+    }
+    reg.token = None;
+    let mut cfg = paquetes::ConfigRegistros::cargar(&base).unwrap_or_default();
+    cfg.registros.insert(alias.clone(), reg);
+    let _ = cfg.guardar(&base);
+    println!("logout OK: registro '{alias}'");
+    ExitCode::SUCCESS
+}
+
+fn cmd_whoami(args: &[OsString]) -> ExitCode {
+    let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let (alias, reg) = match resolver_registro(&base, args) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let Some(token) = reg.token.as_ref() else {
+        eprintln!("error: no hay sesión en registro '{alias}'; use bsk login");
+        return ExitCode::from(1);
+    };
+    let url = format!("{}/api/v1/users/me", reg.url.trim_end_matches('/'));
+    let resp = match ureq::get(&url)
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+    {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: whoami falló: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let texto = match resp.into_body().read_to_string() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let v: serde_json::Value = match serde_json::from_str(&texto) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("error: respuesta inválida: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    println!("registro: {alias}");
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&v.get("data").cloned().unwrap_or(v)).unwrap_or_default()
+    );
+    ExitCode::SUCCESS
+}
+
+fn cmd_search(args: &[OsString]) -> ExitCode {
+    if args.is_empty() {
+        eprintln!("uso: {COMANDO} search <consulta> [--registry=<alias>]");
+        return ExitCode::from(2);
+    }
+    let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let (alias, reg) = match resolver_registro(&base, args) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let q = args[0].to_string_lossy().to_string();
+    let url = format!("{}/api/v1/search", reg.url.trim_end_matches('/'));
+    let mut req = ureq::get(&url).query("q", &q);
+    if let Some(t) = reg.token.as_ref() {
+        req = req.header("Authorization", &format!("Bearer {t}"));
+    }
+    let resp = match req.call() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: búsqueda falló en '{alias}': {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let texto = match resp.into_body().read_to_string() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let v: serde_json::Value = match serde_json::from_str(&texto) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("error: respuesta inválida: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&v.get("data").cloned().unwrap_or(v)).unwrap_or_default()
+    );
+    ExitCode::SUCCESS
+}
+
+fn cmd_info(args: &[OsString]) -> ExitCode {
+    if args.is_empty() {
+        eprintln!("uso: {COMANDO} info <paquete|ruta> [--registry=<alias>]");
+        return ExitCode::from(2);
+    }
+    let q = args[0].to_string_lossy().to_string();
+    let p = PathBuf::from(&q);
+    if p.join("basilisco.toml").exists() || p.is_file() {
+        let base = if p.is_file() {
+            p.parent().unwrap_or(Path::new(".")).to_path_buf()
+        } else {
+            p
+        };
+        match crate::proyecto::cargar_manifiesto(&base) {
+            Ok(m) => {
+                println!("nombre: {}", m.nombre);
+                println!("version: {}", m.version);
+                println!("entrada: {}", m.entrada);
+                return ExitCode::SUCCESS;
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(1);
+            }
+        }
+    }
+    let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let (alias, reg) = match resolver_registro(&base, args) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("info: paquete remoto '{q}' no consultado: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    // q puede ser namespace/name o name
+    let (ns, name) = if let Some((a, b)) = q.split_once('/') {
+        (a.to_string(), b.to_string())
+    } else {
+        (q.clone(), q.clone())
+    };
+    let url = format!(
+        "{}/api/v1/packages/{}/{}",
+        reg.url.trim_end_matches('/'),
+        ns,
+        name
+    );
+    let mut req = ureq::get(&url);
+    if let Some(t) = reg.token.as_ref() {
+        req = req.header("Authorization", &format!("Bearer {t}"));
+    }
+    match req.call() {
+        Ok(resp) => {
+            let texto = match resp.into_body().read_to_string() {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::from(1);
+                }
+            };
+            let v: serde_json::Value =
+                serde_json::from_str(&texto).unwrap_or(serde_json::Value::Null);
+            println!("registro: {alias}");
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&v.get("data").cloned().unwrap_or(v))
+                    .unwrap_or_default()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: info remota falló en '{alias}': {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn remover_dependencia(nombre: &str) -> ExitCode {
+    if nombre.trim().is_empty() {
+        eprintln!("error: nombre de dependencia vacío");
+        return ExitCode::from(2);
+    }
+    let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let ruta_manifiesto = base.join(paquetes::MANIFIESTO);
+    let texto = match fs::read_to_string(&ruta_manifiesto) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!(
+                "error: no se pudo leer '{}': {e}",
+                ruta_manifiesto.display()
+            );
+            return ExitCode::from(1);
+        }
+    };
+    let mut lineas: Vec<String> = texto.lines().map(str::to_string).collect();
+    let mut en_deps = false;
+    let mut removed = false;
+    let mut i = 0;
+    while i < lineas.len() {
+        let t = lineas[i].trim();
+        if t == "[dependencias]" {
+            en_deps = true;
+            i += 1;
+            continue;
+        }
+        if en_deps && t.starts_with('[') {
+            break;
+        }
+        if en_deps {
+            let es_simple =
+                t.starts_with(&format!("{nombre} =")) || t.starts_with(&format!("{nombre}="));
+            let es_tabla = t == format!("[dependencias.{nombre}]");
+            if es_simple || es_tabla {
+                lineas.remove(i);
+                removed = true;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if !removed {
+        eprintln!("error: dependencia '{nombre}' no encontrada en [dependencias]");
+        return ExitCode::from(1);
+    }
+    let mut nuevo = lineas.join("\n");
+    if texto.ends_with('\n') {
+        nuevo.push('\n');
+    }
+    if let Err(e) = fs::write(&ruta_manifiesto, nuevo) {
+        eprintln!(
+            "error: no se pudo escribir '{}': {e}",
+            ruta_manifiesto.display()
+        );
+        return ExitCode::from(1);
+    }
+    println!("dependencia eliminada: {nombre}");
+    actualizar_paquetes(Some(base))
+}
+
 fn ayuda() {
-    println!("{NOMBRE} — intérprete del lenguaje (prototipo)");
+    println!("{NOMBRE} — toolchain del lenguaje (prototipo)");
     println!();
     println!("Uso:");
-    println!("  {COMANDO} nuevo [archivo.bsk]   crea un programa inicial");
-    println!("  {COMANDO} nuevo proyecto <nombre> crea un proyecto BASILISCO");
-    println!("  {COMANDO} run [<archivo.bsk>] ejecuta un archivo o proyecto");
-    println!("  {COMANDO} <archivo.bsk>        ejecuta directamente (alias corto).");
-    println!("  {COMANDO}                      ejecuta el proyecto actual o abre REPL.");
-    println!("  Opciones globales: --motor=arbol|vm (o BASILISCO_MOTOR=...) selecciona el motor.");
-    println!("  {COMANDO} run <archivo.nexo>     ejecuta un programa legado");
-    println!("  {COMANDO} run                   ejecuta el proyecto actual");
-    println!("  {COMANDO} analizar <archivo>     analiza sin ejecutar");
-    println!("  {COMANDO} formatear <archivo>    normaliza formato");
-    println!("  {COMANDO} inicializar [ruta]     crea un proyecto mínimo");
-    println!("  {COMANDO} probar [ruta]          ejecuta archivos .bsk");
-    println!("  {COMANDO} instalar [ruta]        resuelve dependencias y escribe {BLOQUEO}");
-    println!("  {COMANDO} add <paquete> [ver]    agrega una dependencia y la instala");
-    println!("  {COMANDO} update [ruta]          re-resuelve dependencias y reescribe {BLOQUEO}");
-    println!("  {COMANDO} publish [ruta]         empaqueta el proyecto en un artefacto .bpk");
-    println!("  {COMANDO} lsp                 servidor de idioma (LSP) sobre stdio");
-    println!("  {COMANDO} dap                 adaptador de depuración (DAP) sobre stdio");
-    println!("  {COMANDO} depurar <archivo>    ejecuta con traza de funciones (depurador)");
-    println!("  {COMANDO} demo                   ejecuta una demostración");
-    println!("  {COMANDO} --version              muestra la versión");
-    println!("  {COMANDO} --help                 muestra esta ayuda");
+    println!("  {COMANDO} [archivo.bsk]                       ejecuta archivo directamente");
+    println!(
+        "  {COMANDO} new [archivo.bsk|proyecto <nombre> [--plantilla=<consola|inventario|tareas>]]"
+    );
+    println!("  {COMANDO} init [ruta]                         crea un proyecto mínimo");
+    println!(
+        "  {COMANDO} build [archivo.bsk]                 compila a backend nativo (subconjunto)"
+    );
+    println!("  {COMANDO} run [archivo.bsk|archivo.nexo]      ejecuta archivo o proyecto");
+    println!("  {COMANDO} test [ruta]                         ejecuta pruebas .bsk");
+    println!("  {COMANDO} check <archivo.bsk|archivo.nexo>    analiza sin ejecutar");
+    println!("  {COMANDO} fmt <archivo.bsk|archivo.nexo>      normaliza formato");
+    println!("  {COMANDO} doc [ruta]                          genera documentación básica");
+    println!("  {COMANDO} add <paquete> [ver] [--ruta=<ruta>] agrega dependencia e instala");
+    println!("  {COMANDO} remove <dependencia>                quita dependencia del manifiesto");
+    println!("  {COMANDO} update [ruta]                       re-resuelve y reescribe {BLOQUEO}");
+    println!("  {COMANDO} install [ruta]                      instala desde manifiesto/lock");
+    println!("  {COMANDO} paquetes [ruta]                     lista dependencias del lockfile");
+    println!(
+        "  {COMANDO} publish [ruta] [--clave=<hex32>] [--salida=<archivo>] [--registry=<alias>]"
+    );
+    println!(
+        "                                                empaqueta BPK; con --registry publica en registry configurado"
+    );
+    println!("  {COMANDO} registry <add|list|remove|set-default|enable|disable|info> ...");
+    println!("  {COMANDO} login --registry=<alias> --user=<u> --password=<p>");
+    println!("  {COMANDO} logout [--registry=<alias>]");
+    println!("  {COMANDO} whoami [--registry=<alias>]");
+    println!("  {COMANDO} search <consulta> [--registry=<alias>]");
+    println!("  {COMANDO} info <paquete|ruta> [--registry=<alias>]");
+    println!("  {COMANDO} instalar-remoto <metadata-url> <artifact-url> <destino>");
+    println!("  {COMANDO} doctor                              diagnóstico del entorno/proyecto");
+    println!(
+        "  {COMANDO} self-update                         verifica/aplica actualización (requiere BSK_UPDATE_MANIFEST)"
+    );
+    println!("  {COMANDO} lsp [--stdio]                       servidor LSP sobre stdio");
+    println!("  {COMANDO} dap [--stdio]                       adaptador DAP sobre stdio");
+    println!("  {COMANDO} depurar <archivo.bsk> [--punto-funcion=<nombre>]");
+    println!("  {COMANDO} repl                                REPL interactivo");
+    println!("  {COMANDO} demo                                ejecuta demostraciones incorporadas");
+    println!("  {COMANDO} --version | -V                      muestra la versión");
+    println!("  {COMANDO} --help | -h | ayuda                 muestra esta ayuda");
     println!();
-    println!("Alias: {ALIAS} (mismos comandos).");
-    println!("Extensiones aceptadas: .{EXT_CANONICA} (canónica), .{EXT_LEGADO} (legado).");
+    println!(
+        "Alias: {ALIAS}. Compatibles: nuevo/new, init/inicializar, build/compilar, run/ejecutar/r, check/analizar, fmt/formatear, test/probar, install/instalar, update/actualizar, publish/publicar, doc/docs, self-update/selfupdate, --help/ayuda/-h, --version/version/-V."
+    );
+    println!(
+        "Extensiones: .{EXT_CANONICA} (canónica), .{EXT_LEGADO} (legado aceptado), .nx (rechazado)."
+    );
+    println!("Motor: --motor=vm|arbol o --engine=... (también BASILISCO_MOTOR; default vm).");
+    println!(
+        "Nota: publish --registry requiere token configurado; no asume registry público productivo."
+    );
 }
 
 fn crear_archivo_inicial(nombre: Option<&std::ffi::OsStr>) -> ExitCode {
@@ -1280,7 +2152,7 @@ fn inicializar_proyecto(ruta: Option<PathBuf>) -> ExitCode {
         return ExitCode::from(1);
     }
     let contenido = "mostrar \"Hola, BASILISCO!\"\n";
-    let toml = "[paquete]\nnombre = \"mi-proyecto\"\nversion = \"0.1.0\"\n\n[dependencias]\n";
+    let toml = "[paquete]\nnombre = \"mi-proyecto\"\nversion = \"0.1.0\"\nentrada = \"hola.bsk\"\n\n[dependencias]\n";
     if let Err(e) = fs::create_dir_all(base.join("paquetes")) {
         eprintln!("error: no se pudo crear 'paquetes/': {e}");
         return ExitCode::from(1);
@@ -1937,12 +2809,15 @@ fn publicar_paquete(args: &[OsString]) -> ExitCode {
     let mut base = PathBuf::from(".");
     let mut clave_hex: Option<String> = None;
     let mut salida: Option<PathBuf> = None;
+    let mut registry_alias: Option<String> = None;
     for arg in args {
         let s = arg.to_string_lossy().to_string();
         if let Some(k) = s.strip_prefix("--clave=") {
             clave_hex = Some(k.to_string());
         } else if let Some(o) = s.strip_prefix("--salida=") {
             salida = Some(PathBuf::from(o));
+        } else if let Some(r) = s.strip_prefix("--registry=") {
+            registry_alias = Some(r.to_string());
         } else if s.starts_with("--") {
             eprintln!("error: opción desconocida: {s}");
             return ExitCode::from(2);
@@ -2047,6 +2922,7 @@ fn publicar_paquete(args: &[OsString]) -> ExitCode {
         payload.len()
     );
     println!("  sha256: {}", paquetes::sha256_hex(&bytes));
+    let mut meta_firmada: Option<paquetes::MetadatosPaquete> = None;
     if let Some(clave) = &clave_hex {
         match firmar_paquete(clave, &manifiesto, &bytes) {
             Ok(meta) => {
@@ -2070,9 +2946,82 @@ fn publicar_paquete(args: &[OsString]) -> ExitCode {
                         return ExitCode::from(3);
                     }
                 }
+                meta_firmada = Some(meta);
             }
             Err(e) => {
                 eprintln!("error: {e}");
+                return ExitCode::from(3);
+            }
+        }
+    }
+    if let Some(alias) = registry_alias {
+        let cfg = match paquetes::ConfigRegistros::cargar(&base) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(3);
+            }
+        };
+        let reg = match cfg.obtener(&alias) {
+            Some(r) => r.clone(),
+            None => {
+                eprintln!("error: registro no encontrado: {alias}");
+                return ExitCode::from(3);
+            }
+        };
+        let Some(token) = reg.token.clone() else {
+            eprintln!("error: no hay sesión en registro '{alias}'; use bsk login");
+            return ExitCode::from(3);
+        };
+        let sha = paquetes::sha256_hex(&bytes);
+        let ahora = chrono::Utc::now();
+        let meta = meta_firmada.unwrap_or_else(|| paquetes::MetadatosPaquete {
+            namespace: manifiesto.paquete.nombre.clone(),
+            name: manifiesto.paquete.nombre.clone(),
+            version: manifiesto.paquete.version.clone(),
+            sha256: sha.clone(),
+            published_at: ahora.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            registry_id: reg.registry_id.clone(),
+            key_id: "key-1".to_string(),
+            nonce: format!("{:x}", ahora.timestamp_nanos_opt().unwrap_or_default()),
+            expires_at: (ahora + chrono::Duration::days(30))
+                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            firma: None,
+            clave: None,
+        });
+        let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
+        let meta_json = serde_json::json!({
+            "namespace": meta.namespace,
+            "name": meta.name,
+            "version": meta.version,
+            "sha256": meta.sha256,
+            "published_at": meta.published_at,
+            "registry_id": meta.registry_id,
+            "key_id": meta.key_id,
+            "nonce": meta.nonce,
+            "expires_at": meta.expires_at,
+            "firma": meta.firma.unwrap_or_default(),
+            "clave": meta.clave.unwrap_or_default(),
+        });
+        let body = serde_json::json!({"meta": meta_json, "artifact_b64": b64});
+        let url = format!("{}/api/v1/publish", reg.url.trim_end_matches('/'));
+        let resp = ureq::post(&url)
+            .header("Authorization", &format!("Bearer {token}"))
+            .header("Content-Type", "application/json")
+            .send(body.to_string());
+        match resp {
+            Ok(r) => {
+                let status = r.status().as_u16();
+                let texto = r.into_body().read_to_string().unwrap_or_default();
+                if (200..300).contains(&status) {
+                    println!("  publicado en registro '{alias}' ({})", reg.url);
+                } else {
+                    eprintln!("error: publicación remota falló (HTTP {status}): {texto}");
+                    return ExitCode::from(3);
+                }
+            }
+            Err(e) => {
+                eprintln!("error: publicación remota falló: {e}");
                 return ExitCode::from(3);
             }
         }

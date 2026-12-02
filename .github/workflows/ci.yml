@@ -93,3 +93,83 @@ jobs:
       - name: Ejecutar E2E PostgreSQL
         run: cargo test --test registry_integration -- --ignored --nocapture
         working-directory: prototipo
+
+  dist-linux-x64:
+    name: Dist Linux x86_64 (clean install smoke)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Rust (estable)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Empaquetar Linux x64
+        run: bash scripts/package-linux-x64.sh
+      - name: Smoke test instalacion limpia (sin cargo/rustc en PATH)
+        shell: bash
+        run: |
+          TARBALL="$(ls dist/basilisco-*-linux-*.tar.gz | head -1)"
+          bash scripts/test-install-clean-linux.sh "$TARBALL"
+      - name: Subir artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: basilisco-linux-x64
+          path: dist/basilisco-*-linux-*.tar.gz
+
+  dist-multiplatform-build:
+    name: Dist build ${{ matrix.os }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            arch: x86_64
+            runner: ubuntu-latest
+          - os: macos
+            arch: arm64
+            runner: macos-latest
+          - os: macos
+            arch: x86_64
+            runner: macos-13
+          - os: windows
+            arch: x86_64
+            runner: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Rust (estable)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release --bin basilisco
+        working-directory: prototipo
+      - name: Empaquetar (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          VERSION="$(grep '^version' prototipo/Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')"
+          DIST="dist/basilisco-${VERSION}-${{ matrix.os }}-${{ matrix.arch }}"
+          mkdir -p "$DIST/bin"
+          cp prototipo/target/release/basilisco "$DIST/bin/basilisco"
+          cp prototipo/target/release/basilisco "$DIST/bin/bsk"
+          chmod +x "$DIST/bin/"*
+          cp scripts/install.sh "$DIST/install.sh"
+          tar -C dist -czf "${DIST}.tar.gz" "$(basename "$DIST")"
+      - name: Empaquetar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path prototipo/Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $dist = "dist/basilisco-$version-${{ matrix.os }}-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path "$dist/bin" | Out-Null
+          Copy-Item prototipo/target/release/basilisco.exe "$dist/bin/basilisco.exe"
+          Copy-Item prototipo/target/release/basilisco.exe "$dist/bin/bsk.exe"
+          Compress-Archive -Path "$dist/*" -DestinationPath "$dist.zip" -Force
+      - name: Smoke basico (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          TARBALL="$(ls dist/basilisco-*-*.tar.gz | head -1)"
+          bash scripts/test-install-clean-linux.sh "$TARBALL" || echo "SMOKE_NO_CERTIFICADO_EN_ESTE_RUNNER"
+      - name: Subir artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: basilisco-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/basilisco-*

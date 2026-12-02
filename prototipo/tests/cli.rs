@@ -31,7 +31,7 @@ fn ayuda_muestra_run() {
     let salida = ejecutar(env!("CARGO_BIN_EXE_bsk"), &["--help"]);
     assert!(salida.status.success());
     let stdout = texto(&salida.stdout);
-    assert!(stdout.contains("run [<archivo.bsk>]"));
+    assert!(stdout.contains("run [archivo.bsk|archivo.nexo]"));
     assert!(stdout.contains(".nexo"));
 }
 
@@ -564,7 +564,7 @@ fn cli_ayuda_y_errores_contrato_basico() {
     let ayuda = ejecutar(env!("CARGO_BIN_EXE_bsk"), &["--help"]);
     assert!(ayuda.status.success());
     let out = texto(&ayuda.stdout);
-    assert!(out.contains("run [<archivo.bsk>]"));
+    assert!(out.contains("run [archivo.bsk|archivo.nexo]"));
     assert!(out.contains("lsp"));
     assert!(out.contains("dap"));
     assert!(out.contains("formatear"));
@@ -1623,4 +1623,132 @@ fn cli_update_instalar_contrato_lockfile_e_integridad() {
     std::fs::write(&manifiesto, man_orig).unwrap();
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fase15_doctor_reporte_basico() {
+    let out = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .arg("doctor")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr={}", texto(&out.stderr));
+    let stdout = texto(&out.stdout);
+    assert!(stdout.contains("BASILISCO doctor"));
+    assert!(stdout.contains("version:"));
+}
+
+#[test]
+fn fase15_new_init_aliases() {
+    let dir = directorio_temporal();
+    let p1 = dir.join("p1");
+    let p2 = dir.join("p2");
+    let newp = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .args(["new", "proyecto", "p1"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(newp.status.success(), "stderr={}", texto(&newp.stderr));
+    assert!(p1.join("basilisco.toml").exists());
+    let initp = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .args(["init", p2.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(initp.status.success(), "stderr={}", texto(&initp.stderr));
+    assert!(p2.join("basilisco.toml").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fase15_self_update_honesto() {
+    let out = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .arg("self-update")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = texto(&out.stdout);
+    assert!(stdout.contains("version actual"));
+}
+
+#[test]
+fn fase15_info_proyecto_local() {
+    let dir = directorio_temporal();
+    let init = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .args(["inicializar", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    let out = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .args(["info", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr={}", texto(&out.stderr));
+    let stdout = texto(&out.stdout);
+    assert!(stdout.contains("nombre:"));
+    assert!(stdout.contains("version:"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fase15_doc_genera_readme() {
+    let dir = directorio_temporal();
+    let init = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .args(["inicializar", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    let out = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .args(["doc", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr={}", texto(&out.stderr));
+    assert!(dir.join("docs/README.md").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fase15_remove_dependencia() {
+    let dir = directorio_temporal();
+    let init = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .args(["inicializar", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    crear_dep_local(&dir, "dep", "1.0.0");
+    let add = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .args(["add", "dep", "1.0.0"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(add.status.success(), "stderr={}", texto(&add.stderr));
+    let rem = Command::new(env!("CARGO_BIN_EXE_bsk"))
+        .args(["remove", "dep"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(rem.status.success(), "stderr={}", texto(&rem.stderr));
+    let man = std::fs::read_to_string(dir.join("basilisco.toml")).unwrap();
+    assert!(!man.contains("dep =") && !man.contains("dep="));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fase15_login_logout_whoami_search_honestos() {
+    for (cmd, expected) in [
+        (vec!["login"], 1),
+        (vec!["logout"], 1),
+        (vec!["whoami"], 1),
+        (vec!["search", "foo"], 1),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_bsk"))
+            .args(&cmd)
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(expected),
+            "cmd={:?} stderr={}",
+            cmd,
+            texto(&out.stderr)
+        );
+    }
 }

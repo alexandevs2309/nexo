@@ -1,16 +1,32 @@
-# BASILISCO 0.7.0
+# BASILISCO
 
-Intérprete de un lenguaje de programación con sintaxis orientada al español. Esta versión permite ejecutar programas y proyectos desde la línea de comandos, con soporte para módulos, importaciones y manifiestos de proyecto.
+BASILISCO es un lenguaje de programación con sintaxis orientada al español y una toolchain escrita en Rust. El crate `basilisco` publica el intérprete, la CLI `bsk` y componentes asociados para ejecutar, validar, formatear y trabajar con proyectos BASILISCO.
+
+> **Estado de versión:** este README describe la línea `0.8.0` en preparación. La versión publicada previamente en crates.io es `0.7.0`. No se debe asumir que capacidades pendientes o no certificadas estén disponibles en producción.
+
+## Qué incluye
+
+- **Lenguaje BASILISCO:** sintaxis en español, módulos/importaciones, manifiestos de proyecto, stdlib y ejecución por intérprete/VM según capacidades del proyecto.
+- **CLI `bsk`** (alias `basilisco`): creación de proyectos, ejecución, chequeo, formateo, documentación básica, diagnóstico, gestión de dependencias y flujos de registry.
+- **Gestión de paquetes:** manifiesto `basilisco.toml`, lockfile, resolución/instalación local, artefactos BPK, verificación de hash/firma según el flujo soportado.
+- **Registry:** soporte local/remoto verificable en entornos controlados; no se afirma operación de servicio público productivo por defecto.
+- **Tooling del repositorio:** LSP/DAP/REPL/formatter/extensión VS Code existen en el monorepo; su estado y certificación se documentan en los reportes del repositorio.
+
+## Para quién es este crate
+
+1. **Usuarios del lenguaje BASILISCO:** pueden usar la CLI `bsk` para crear y ejecutar proyectos `.bsk`.
+2. **Desarrolladores Rust:** pueden integrar componentes del crate `basilisco` mediante Cargo (API pública en evolución `0.x`).
+3. **Distribución para usuarios finales:** la meta del proyecto es que usuarios finales no necesiten Rust/Cargo; la certificación de distribución inicial documentada es Linux x86_64. Otras plataformas quedan pendientes de certificación.
 
 ## Instalación
 
-BASILISCO 0.7.0 está publicado en crates.io:
+### Desde crates.io (cuando `0.8.0` esté publicada)
 
 ```sh
-cargo install basilisco --version 0.7.0
+cargo install basilisco --version 0.8.0
 ```
 
-También puedes compilarlo desde el repositorio:
+### Desde el repositorio
 
 ```sh
 git clone https://github.com/alexandevs2309/nexo.git
@@ -18,25 +34,81 @@ cd nexo/prototipo
 cargo install --path .
 ```
 
-## Ejecutar un programa
-
-En una carpeta vacía, crea un archivo inicial con:
+Verificar:
 
 ```sh
-basilisco nuevo
+basilisco --version
+bsk --version
+bsk --help
 ```
 
-Esto crea `hola.bsk`. También puedes indicar el nombre: `basilisco nuevo saludo` crea `saludo.bsk`. El comando no sobrescribe archivos existentes.
+## Requisitos
 
-Ejecuta el programa con:
+- **Para compilar/instalar el crate desde fuente:** Rust >= 1.94 (declarado en `rust-version`; piso observado por dependencias como sqlx 0.9.x) y dependencias del sistema requeridas por las crates nativas usadas por el proyecto.
+- **Para usuarios finales de distribución binaria:** no se requiere Rust/Cargo en el flujo de usuario final; actualmente la certificación inicial documentada es Linux x86_64.
+- **Para pruebas E2E de registry aisladas:** Docker/PostgreSQL pueden ser necesarios; esas pruebas están marcadas `#[ignore]` y no se ejecutan en `cargo test` por defecto.
+
+## Uso rápido de la CLI
+
+Crear un proyecto:
 
 ```sh
-basilisco run hola.bsk
+bsk init mi-proyecto
+# o
+bsk new proyecto mi-app
 ```
 
-El comando `bsk` es un alias. `basilisco --help` muestra la ayuda y `basilisco --version` muestra la versión instalada.
+Ejecutar:
 
-## Ejemplo
+```sh
+bsk run hola.bsk
+bsk run
+```
+
+Validar y formatear:
+
+```sh
+bsk check src/main.bsk
+bsk fmt src/main.bsk
+```
+
+Diagnóstico y documentación básica:
+
+```sh
+bsk doctor
+bsk doc
+```
+
+Dependencias:
+
+```sh
+bsk add <dep> <version>
+bsk remove <dep>
+bsk install
+bsk update
+```
+
+Registry (requiere configuración de registry y credenciales según el entorno):
+
+```sh
+bsk registry add <alias> <registry-id> <url>
+bsk login --registry=<alias> --user=<usuario> --password=<clave>
+bsk whoami --registry=<alias>
+bsk search <query> --registry=<alias>
+bsk info <paquete> --registry=<alias>
+bsk publish --registry=<alias>
+bsk logout --registry=<alias>
+```
+
+Self-update:
+
+```sh
+bsk self-update
+```
+
+El mecanismo de self-update verifica manifiesto/artefacto según configuración (firma Ed25519, SHA-256, anti-downgrade semver). No contacta servidores públicos por defecto; requiere configuración explícita (`BSK_UPDATE_MANIFEST`, `BSK_UPDATE_PUBLIC_KEY`/`_FILE`, y `BSK_SELF_UPDATE_DEST` para aplicar). La aplicación de actualización es best-effort con respaldo `.bak`; no se declara rollback garantizado ante interrupción externa/corte de energía.
+
+## Ejemplo BASILISCO
 
 ```basilisco
 funcion doble(n) {
@@ -44,9 +116,47 @@ funcion doble(n) {
 }
 
 sea total = doble(21)
-total
+mostrar total
 ```
 
-Guarda el programa en un archivo `.bsk` y ejecútalo con `basilisco run archivo.bsk`. La salida es `42`.
+Guarda el archivo como `hola.bsk` y ejecútalo con:
 
-Consulta el [tutorial](tutorial/01-primer-programa.md) y los [ejemplos](examples/) incluidos. El código se distribuye bajo [Apache-2.0](LICENSE). La especificación completa del lenguaje y sus límites están documentados en el [repositorio](https://github.com/alexandevs2309/nexo).
+```sh
+bsk run hola.bsk
+```
+
+Consulta el [tutorial](tutorial/01-primer-programa.md) y los [ejemplos](examples/) incluidos en el crate.
+
+## Manifiestos y paquetes
+
+- `basilisco.toml`: manifiesto de proyecto/dependencias.
+- `basilisco.lock`: lockfile para instalaciones reproducibles cuando aplica.
+- BPK: formato de artefacto de paquete con verificación de integridad/firma en los flujos soportados.
+
+La capacidad de registry remoto está verificada en entornos aislados de prueba; no se debe interpretar como disponibilidad de un registry público productivo administrado por el proyecto.
+
+## Estado de plataformas
+
+| Plataforma | Estado |
+|---|---|
+| Linux x86_64 | Certificación inicial documentada (distribución/instalación limpia sin Rust/Cargo en evidencia de Fase 15) |
+| Windows x86_64 | Pendiente de certificación |
+| macOS Intel (x86_64) | Pendiente de certificación |
+| macOS Apple Silicon (ARM64) | Pendiente de certificación |
+| Linux ARM64 | Pendiente de certificación |
+
+La compilación automatizada en CI no equivale a certificación funcional.
+
+## Limitaciones conocidas
+
+- **API Rust del crate no garantizada (Política A, CLI-first):** el contrato público soportado es la CLI/comportamiento/formatos documentados. La API Rust (`pub mod`, `pub use`, tipos públicos) puede cambiar en cualquier release 0.x sin garantía de compatibilidad para consumidores externos.
+- Registry remoto verificado en entorno aislado; no servicio público productivo declarado.
+- Self-update requiere configuración explícita y pruebas E2E adicionales están pendientes.
+- Algunas pruebas de integración requieren infraestructura externa (p. ej. PostgreSQL/Docker) y están marcadas `#[ignore]`.
+- No se declaran certificaciones de plataforma no verificadas.
+
+## Licencia y repositorio
+
+- Licencia: [Apache-2.0](LICENSE)
+- Repositorio: <https://github.com/alexandevs2309/nexo>
+- Documentación API Rust: <https://docs.rs/basilisco> (cuando la versión esté publicada)

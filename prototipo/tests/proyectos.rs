@@ -40,7 +40,7 @@ fn proyecto_crea_estructura() {
 #[test]
 fn proyecto_nombre_invalido() {
     let base = tmpdir("nombre_inv");
-    let (code, _stdout, stderr) = run_bsk(&base, &["nuevo", "proyecto", "123bad"]);
+    let (code, _stdout, stderr) = run_bsk(&base, &["nuevo", "proyecto", "bad!name"]);
     assert_ne!(code, 0);
     assert!(
         stderr.contains("inválido") || stderr.contains("nombre"),

@@ -1,18 +1,15 @@
-//! Proyecto BASILISCO: manifiesto `basilisco.toml` y scaffolding (Fase 5).
+//! Proyecto BASILISCO: manifiesto `basilisco.toml` y scaffolding.
 //!
-//! Subconjunto admitido del manifiesto (parser propio, sin dependencias externas):
-//! - Una clave por línea: `clave = "valor"`.
-//! - Comentarios con `#` hasta fin de línea.
-//! - Líneas vacías se ignoran.
-//! - Claves admitidas: `nombre`, `version`, `entrada`.
-//! - Todos los valores son cadenas entre comillas dobles.
-//! - No se admiten tablas, arrays, números sin comillas ni multilinea.
+//! Contrato canónico (unificado con `paquetes.rs`): el manifiesto puede ser
+//! plano (`nombre/version/entrada`) o con tabla `[paquete]`, y opcionalmente
+//! incluir `[dependencias]`. `proyecto.rs` expone la vista de proyecto
+//! (nombre, versión, entrada) y valida reglas de ejecución.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Manifiesto de un proyecto BASILISCO.
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone)]
 pub struct Manifiesto {
     pub nombre: String,
     pub version: String,
@@ -37,37 +34,52 @@ impl std::fmt::Display for ErrorManifiesto {
 }
 
 /// Parsea un manifiesto `basilisco.toml` desde su contenido.
+/// Acepta formato plano y formato con tabla `[paquete]`; tolera `[dependencias]`.
 pub fn parsear_manifiesto(contenido: &str) -> Result<Manifiesto, ErrorManifiesto> {
-    let parsed: Manifiesto = toml::from_str(contenido).map_err(|e| ErrorManifiesto {
-        mensaje: format!("error de manifiesto TOML: {e}"),
+    let canonico = crate::paquetes::parsear_manifiesto(contenido).map_err(|e| ErrorManifiesto {
+        mensaje: e,
         linea: 0,
     })?;
-    // Validar versión semántica.
-    if !es_version_semantica(&parsed.version) {
+
+    let nombre = canonico.paquete.nombre;
+    let version = canonico.paquete.version;
+    let entrada = canonico
+        .entrada
+        .unwrap_or_else(|| "src/main.bsk".to_string());
+
+    // Validar versión semántica estricta para manifiesto de proyecto.
+    if !es_version_semantica(&version) {
         return Err(ErrorManifiesto {
-            mensaje: format!("versión inválida: '{}' (se espera X.Y.Z)", parsed.version),
+            mensaje: format!("versión inválida: '{}' (se espera X.Y.Z)", version),
             linea: 0,
         });
     }
-    // Validar que entrada no sea absoluta ni escape.
-    if std::path::Path::new(&parsed.entrada).is_absolute() {
+
+    validar_entrada(&entrada)?;
+
+    Ok(Manifiesto {
+        nombre,
+        version,
+        entrada,
+    })
+}
+
+fn validar_entrada(entrada: &str) -> Result<(), ErrorManifiesto> {
+    if std::path::Path::new(entrada).is_absolute() {
         return Err(ErrorManifiesto {
-            mensaje: format!(
-                "'entrada' no puede ser una ruta absoluta: '{}'",
-                parsed.entrada
-            ),
+            mensaje: format!("'entrada' no puede ser una ruta absoluta: '{}'", entrada),
             linea: 0,
         });
     }
-    for comp in std::path::Path::new(&parsed.entrada).components() {
+    for comp in std::path::Path::new(entrada).components() {
         if comp == std::path::Component::ParentDir {
             return Err(ErrorManifiesto {
-                mensaje: format!("'entrada' no puede contener '..': '{}'", parsed.entrada),
+                mensaje: format!("'entrada' no puede contener '..': '{}'", entrada),
                 linea: 0,
             });
         }
     }
-    Ok(parsed)
+    Ok(())
 }
 
 fn es_version_semantica(v: &str) -> bool {
@@ -113,11 +125,11 @@ pub fn resolver_entrada(dir: &Path, manifiesto: &Manifiesto) -> Result<PathBuf, 
     Ok(dir.join(entrada))
 }
 
-/// Valida un nombre de proyecto.
+/// Valida un nombre de proyecto (contrato canónico alineado con paquetes).
 pub fn validar_nombre_proyecto(nombre: &str) -> Result<(), ErrorManifiesto> {
-    if nombre.is_empty() {
+    if nombre.is_empty() || nombre.len() > 64 {
         return Err(ErrorManifiesto {
-            mensaje: "el nombre del proyecto no puede estar vacío".to_string(),
+            mensaje: "el nombre del proyecto debe tener entre 1 y 64 caracteres".to_string(),
             linea: 0,
         });
     }
@@ -135,11 +147,11 @@ pub fn validar_nombre_proyecto(nombre: &str) -> Result<(), ErrorManifiesto> {
     if !nombre
         .chars()
         .next()
-        .map(|c| c.is_ascii_alphabetic())
+        .map(|c| c.is_ascii_alphanumeric())
         .unwrap_or(false)
     {
         return Err(ErrorManifiesto {
-            mensaje: "el nombre del proyecto debe empezar con una letra".to_string(),
+            mensaje: "el nombre del proyecto debe empezar con una letra o dígito".to_string(),
             linea: 0,
         });
     }

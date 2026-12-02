@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::thread;
 
@@ -2210,7 +2210,11 @@ impl Entorno {
                     linea,
                     columna,
                 } => {
-                    let ruta_path = resolver_modulo(&ruta);
+                    let base_proyecto = self
+                        .cargador
+                        .as_ref()
+                        .and_then(|c| c.lock().ok().map(|g| g.root().to_path_buf()));
+                    let ruta_path = resolver_modulo(&ruta, base_proyecto.as_deref());
                     let modulo = {
                         let cache = CACHE_MODULOS.lock().unwrap();
                         if let Some(m) = cache.get(&ruta_path) {
@@ -2782,7 +2786,11 @@ impl Entorno {
                     linea,
                     columna,
                 } => {
-                    let ruta_path = resolver_modulo(&ruta);
+                    let base_proyecto = self
+                        .cargador
+                        .as_ref()
+                        .and_then(|c| c.lock().ok().map(|g| g.root().to_path_buf()));
+                    let ruta_path = resolver_modulo(&ruta, base_proyecto.as_deref());
                     let modulo = {
                         let cache = CACHE_MODULOS.lock().unwrap();
                         if let Some(m) = cache.get(&ruta_path) {
@@ -7505,21 +7513,31 @@ where
     }
 }
 
-fn resolver_modulo(ruta: &str) -> PathBuf {
+fn resolver_modulo(ruta: &str, base_proyecto: Option<&Path>) -> PathBuf {
     let base = PathBuf::from(ruta);
     if base.is_file() {
         return base;
     }
-    if let Some(resuelto) = crate::paquetes::resolver_desde_bloqueo(ruta) {
+    if let Some(bp) = base_proyecto {
+        if let Some(resuelto) = crate::paquetes::resolver_desde_bloqueo_en(ruta, bp) {
+            return resuelto;
+        }
+    } else if let Some(resuelto) = crate::paquetes::resolver_desde_bloqueo(ruta) {
         return resuelto;
     }
-    let candidatos = [
-        PathBuf::from(format!("{}.bsk", ruta)),
-        base.join("lib.bsk"),
-        base.join("src").join("lib.bsk"),
-        PathBuf::from("paquetes").join(ruta).join("lib.bsk"),
-        PathBuf::from("vendor").join(ruta).join("lib.bsk"),
-    ];
+    let prefijos: Vec<PathBuf> = if let Some(bp) = base_proyecto {
+        vec![bp.to_path_buf()]
+    } else {
+        vec![PathBuf::from(".")]
+    };
+    let mut candidatos: Vec<PathBuf> = Vec::new();
+    for p in &prefijos {
+        candidatos.push(p.join(format!("{}.bsk", ruta)));
+        candidatos.push(p.join(ruta).join("lib.bsk"));
+        candidatos.push(p.join(ruta).join("src").join("lib.bsk"));
+        candidatos.push(p.join("paquetes").join(ruta).join("lib.bsk"));
+        candidatos.push(p.join("vendor").join(ruta).join("lib.bsk"));
+    }
     for c in candidatos {
         if c.is_file() {
             return c;

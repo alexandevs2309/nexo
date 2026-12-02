@@ -1,23 +1,24 @@
 # Sistema de plantillas BASILISCO
 
-**Versión del documento:** 1.0  
-**Fecha:** 2026-11-05  
-**Estado:** DISEÑO — no implementado
+**Versión del documento:** 1.1  
+**Fecha:** 2026-11-28  
+**Estado:** PARCIAL — selección básica implementada en CLI; catálogo remoto/formatos avanzados pendientes
 
 ---
 
 ## 1. Estado actual
 
-Hoy `bsk nuevo proyecto <nombre>` genera una estructura mínima fija (sin opciones de plantilla). La selección de plantilla es una capacidad futura.
+`bsk nuevo proyecto <nombre> [--plantilla=<consola|inventario|tareas>]` crea un proyecto con plantilla integrada (default `consola`).
 
 Lo que existe:
-- `plantillas/main.bsk`: un archivo de ejemplo básico
-- `prototipo/src/proyecto.rs:crear_proyecto()`: genera exactamente `src/main.bsk`, `src/lib.bsk`, `basilisco.toml`, `README.md`, `.gitignore`
+- Parser/CLI: `bsk nuevo proyecto ... --plantilla=...` (`prototipo/src/cli.rs`).
+- Scaffolding: `prototipo/src/proyecto.rs:crear_proyecto_con_plantilla()` genera `basilisco.toml`, `src/main.bsk`, `src/lib.bsk`, `README.md`, `.gitignore`.
+- Plantillas integradas actuales: `consola`, `inventario`, `tareas`.
 
-Lo que no existe:
-- Ningún sistema de selección, descarga o aplicación de plantillas
-- Ningún formato de metadatos de plantilla
-- Ningún repositorio de plantillas
+Lo que no existe aún:
+- Catálogo remoto/descarga de plantillas.
+- Formato de metadatos de plantilla externa.
+- Repositorio público de plantillas.
 
 ---
 
@@ -25,12 +26,16 @@ Lo que no existe:
 
 ### 2.1 Invocación
 
+Implementado actualmente:
+
 ```bash
-bsk nuevo proyecto mi-app                           # plantilla por defecto (consola)
-bsk nuevo proyecto mi-api --plantilla rest-api      # plantilla nombrada
-bsk nuevo proyecto mi-pos --plantilla pos           # sistema punto de venta
-bsk nuevo proyecto mi-lib --plantilla biblioteca    # módulo/biblioteca
+bsk nuevo proyecto mi-app
+bsk nuevo proyecto mi-app --plantilla=consola
+bsk nuevo proyecto mi-app --plantilla=inventario
+bsk nuevo proyecto mi-app --plantilla=tareas
 ```
+
+Ejemplos futuros (no implementados): `rest-api`, `biblioteca`, plantillas externas/remotas.
 
 ### 2.2 Fuentes de plantillas
 
