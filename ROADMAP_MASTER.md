@@ -229,10 +229,28 @@
 ## Fase 14 — Auditoría integral y estabilización final
 - **Objetivo:** Verificación integral de todas las fases aprobadas, regresión cero, documentación de estado real y límites.
 - **Alcance permitido:** auditoría transversal, hardening, fixes de regresión dentro de fases ya aprobadas (con evidencia), informes finales.
-- **Dependencias:** Fases 00–13 `APROBADAS` (o bloqueos formales documentados y aceptados por humano).
+- **Dependencias:** Fases 00–13 `APROBADAS`.
 - **Tareas:** Re-ejecutar matriz completa; resolver regresiones; confirmar no falsos verdes/skips ocultos; publicar informe final de estado (sin cambiar versión del lenguaje si no autorizado).
 - **Archivos afectados previstos:** los necesarios para regresiones justificadas + informes.
 - **Pruebas requeridas:** `fmt`/`clippy`/`workspace` + suites dirigidas por fase; repetición de flaky targets.
 - **Criterios de aceptación:** todas las fases previas con evidencia vigente; bloqueos externos explícitos; informe integral.
-- **Evidencias:** informe final, logs, matriz.
-- **Estado:** `PENDIENTE`.
+- **Evidencias:** `docs/reports/FASE_14_CERTIFICACION_INTEGRAL.md` (y reportes 14.0–14.2 cierre). fmt/clippy/workspace/npm test/git diff --check PASS; registry aislado 2/2 PASS. Correcciones FE-01/FE-02/FE-14.2-01/FE-14.2R-01/FE-14.2R-02 con regresiones.
+- **Estado:** `APROBADA / CLOSED` (cierre formal 2026-11-27, autorización humana explícita; dictamen técnico PASS).
+
+## Fase 15 — Ecosystem & Toolchain Autonomy
+- **Objetivo:** Ecosistema autónomo, distribuible y utilizable por desarrolladores finales sin requerir Rust/Cargo; CLI `bsk`, package manager, registry, distribución, SDK/stdlib DX, seguridad supply chain, tooling integrado.
+- **Alcance permitido:** CLI, manifiestos/proyecto, dependencias/semver/lockfile/caché, registry local/remoto verificable, BPK/integridad/firma, auth/publicación/descarga/instalación/actualización, SDK/stdlib, docs, VS Code/LSP/DAP/formatter integración, distribución/instaladores, pruebas E2E.
+- **Dependencias:** Fase 14 `APROBADA/CLOSED`.
+- **Restricción arquitectónica crítica:** Rust y Cargo permanecen como infraestructura interna de desarrollo del compilador BASILISCO; no se reescribe el compilador/VM/runtime/backends para eliminar Rust/Cargo internos.
+- **Criterios de aceptación:** evidencia real, sin capacidades simuladas; dictamen honesto; alcance de certificación documentado explícitamente.
+- **Evidencias:** `docs/reports/FASE_15_CERTIFICACION_INTEGRAL.md` (reconciliado). Validaciones: fmt/check/clippy PASS; workspace 1515 passed, 0 failed, 3 ignored; VS Code 23/23 PASS; bpk 7/7 PASS; registry integration 2/2 PASS y registry CLI E2E 1/1 PASS (PG efímero Docker aislado, `--ignored`); Linux x86_64 clean-install smoke PASS (`dist/basilisco-0.7.0-linux-x86_64.tar.gz`); git diff --check PASS.
+- **Publicación 0.8.0 (2026-12-02, autorización humana explícita):** commit `84a8b3b` en `main`, tag `v0.8.0`, GitHub release publicada, `cargo publish --locked` PASS para `basilisco 0.8.0` en crates.io, web oficial actualizada. Validación candidata PASS (fmt/check/clippy/test/doc/package/publish --dry-run). Semver-checks 0.7.0→0.8.0: 0 pass/260 skip (inconcluso).
+- **Certificación de distribución (estado oficial):**
+  - **Linux x86_64:** certificación inicial completada.
+  - **Windows x86_64:** pendiente de certificación.
+  - **macOS Intel (x86_64):** pendiente de certificación.
+  - **macOS Apple Silicon (ARM64):** pendiente de certificación.
+  - **Linux ARM64:** pendiente de certificación.
+  - El trabajo multiplataforma continúa después del cierre de Fase 15; no implica descarte ni limitación permanente a Linux. La CI multiplataforma existente se conserva; compilación automatizada no equivale a certificación funcional.
+- **Limitaciones documentadas:** registry remoto verificado en entorno aislado (sin servicio público productivo); self-update implementado con Ed25519+SHA-256+anti-downgrade, con pruebas E2E adicionales pendientes (no defecto funcional automático); batería adversarial supply chain y matriz PM integral ampliables; certificación multiplataforma pendiente en infraestructura adecuada.
+- **Estado:** `APROBADA / CLOSED` (cierre formal 2026-11-28, autorización humana explícita; dictamen `READY FOR HUMAN CLOSURE`).
