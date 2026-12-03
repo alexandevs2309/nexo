@@ -8,7 +8,7 @@
 
 | Plataforma | Nivel | Estado | Evidencia / límite |
 |---|---:|---|---|
-| Linux x86_64 | N3 objetivo | **Certificación inicial defendible** | CI ubuntu-latest build/fmt/clippy/test; dist Linux x64 clean install smoke; release 0.8.0 publicada. Revalidar en cada release. |
+| Linux x86_64 | N3 objetivo | **Certificación inicial defendible** | CI ubuntu-latest build/fmt/clippy/test; dist Linux x64 clean install smoke; release 0.8.0 publicada; binario `basilisco-0.8.0-linux-x86_64.tar.gz` + `.sha256` adjuntos a GitHub Release (smoke verificado 2026-12-03). Revalidar en cada release. |
 | Windows x86_64 | N1/N2 parcial | **NOT CERTIFIED** | CI build/test en windows-latest y dist build artifact; sin smoke de instalación limpia certificado como claim de release. |
 | macOS ARM64 | N1/N2 parcial | **NOT CERTIFIED** | CI build/test en macos-latest y dist build; sin smoke/certificación de instalación limpia. |
 | macOS x86_64 | N1 parcial | **NOT CERTIFIED** | CI dist build (runner macos-13 históricamente); disponibilidad de runner y evidencia pueden variar. No certificar sin smoke reproducible. |

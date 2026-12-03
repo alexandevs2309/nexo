@@ -2,7 +2,7 @@
 
 BASILISCO es un lenguaje de programación con sintaxis orientada al español y una toolchain escrita en Rust. El crate `basilisco` publica el intérprete, la CLI `bsk` y componentes asociados para ejecutar, validar, formatear y trabajar con proyectos BASILISCO.
 
-> **Estado de versión:** este README describe la línea `0.8.0` en preparación. La versión publicada previamente en crates.io es `0.7.0`. No se debe asumir que capacidades pendientes o no certificadas estén disponibles en producción.
+> **Estado de versión:** este README describe la línea `0.8.0`. BASILISCO 0.8.0 está publicada en crates.io y tiene release en GitHub. No se debe asumir que capacidades pendientes o no certificadas estén disponibles en producción.
 
 ## Qué incluye
 
@@ -20,13 +20,26 @@ BASILISCO es un lenguaje de programación con sintaxis orientada al español y u
 
 ## Instalación
 
-### Desde crates.io (cuando `0.8.0` esté publicada)
+### Binario Linux x86_64 (sin Cargo, verificado)
+
+Descarga desde [GitHub Release v0.8.0](https://github.com/alexandevs2309/nexo/releases/tag/v0.8.0):
+
+```sh
+sha256sum -c basilisco-0.8.0-linux-x86_64.tar.gz.sha256
+tar -xzf basilisco-0.8.0-linux-x86_64.tar.gz
+cd basilisco-0.8.0-linux-x86_64
+./install.sh            # o ./install.sh ~/.local
+```
+
+> Verificado por smoke test en Linux x86_64 (build desde tag v0.8.0, PATH limpio, `bsk --version` y ejecución de `hola.bsk`). macOS/Windows: sin binario certificado/publicado en esta release.
+
+### Desde crates.io (requiere Rust)
 
 ```sh
 cargo install basilisco --version 0.8.0
 ```
 
-### Desde el repositorio
+### Desde el repositorio (requiere Rust)
 
 ```sh
 git clone https://github.com/alexandevs2309/nexo.git
