@@ -905,16 +905,20 @@ impl MaquinaVirtual {
             std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
                 (Some(Valor::Texto(s)), Some(Valor::Entero(n))) => {
                     if *n < 0 {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero no negativo",
-                            encontrado: "entero negativo",
+                        return Err(ErrorVm::AsignacionIncompatible {
+                            esperado: "entero no negativo".to_string(),
+                            obtenido: "entero negativo".to_string(),
                         });
                     }
                     Ok(Valor::Texto(s.repeat(*n as usize)))
                 }
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "texto, entero",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "texto, entero".to_string(),
+                    obtenido: format!(
+                        "{}, {}",
+                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
+                    ),
                 }),
             }),
         );
