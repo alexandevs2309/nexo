@@ -115,3 +115,20 @@
 - Normalizar errores JSON (`AsignacionIncompatible` genérico) si se aprueba cambio controlado.
 - Añadir inventario de firmas exactas para funciones no inspeccionadas (entrada/salida consola, helpers varios).
 - C6.2/C6.3 y D siguen pendientes.
+
+## 11. Entrada/Salida consola
+
+| Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
+|---|---|---|---|---|---|
+| `leer()` | `() -> texto` | texto | aridad, error lectura stdin | C,OBS | lee línea, recorta \n/\r |
+| `leer_entero()` | `() -> entero` | entero | aridad, `EntradaInvalida`, IO | C,OBS | |
+| `leer_decimal()` | `() -> decimal` | decimal | aridad, `EntradaInvalida`, IO | C,OBS | |
+| `leer_real()` | `() -> real` | real | aridad, `EntradaInvalida`, IO | C,OBS | |
+| `mostrar(...)` | sentencia/builtin especial | nulo/efecto | — | C,T | salida stdout |
+| `mostrar_sin_salto(...)` | sentencia/builtin especial | nulo/efecto | — | C,T | sin newline |
+
+## 12. Estado C4.1b
+
+- `repetir`: gap TW corregido (2026-12-03).
+- Todos los nombres en `es_builtin` (64) tienen handler en `evaluar_builtin` (verificación por script 2026-12-03).
+- Pendiente: inventario detallado de funciones no inspeccionadas a fondo (entrada consola edge cases, helpers internos), y normalización de smells (índice colección, errores JSON). MD
