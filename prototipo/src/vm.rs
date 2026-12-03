@@ -1258,9 +1258,9 @@ impl MaquinaVirtual {
                         esperado: "entero",
                     }),
                 },
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "texto",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
             }),
         );
@@ -1274,9 +1274,9 @@ impl MaquinaVirtual {
                         esperado: "decimal",
                     }),
                 },
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "texto",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
             }),
         );
@@ -1290,9 +1290,9 @@ impl MaquinaVirtual {
                         esperado: "real",
                     }),
                 },
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "texto",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
             }),
         );
