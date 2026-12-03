@@ -920,9 +920,14 @@ impl MaquinaVirtual {
                             chars[i as usize..f as usize].iter().collect::<String>(),
                         ))
                     }
-                    _ => Err(ErrorVm::TipoEsperado {
-                        esperado: "texto, entero, entero",
-                        encontrado: "otro",
+                    _ => Err(ErrorVm::AsignacionIncompatible {
+                        esperado: "texto, entero, entero".to_string(),
+                        obtenido: format!(
+                            "{}, {}, {}",
+                            args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                            args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                            args.get(2).map(|v| v.nombre_tipo()).unwrap_or("nada")
+                        ),
                     }),
                 },
             ),
@@ -960,9 +965,13 @@ impl MaquinaVirtual {
                         s.split(sep).map(|p| Valor::Texto(p.to_string())).collect();
                     Ok(Valor::Lista(partes))
                 }
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "texto, texto",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "texto, texto".to_string(),
+                    obtenido: format!(
+                        "{}, {}",
+                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
+                    ),
                 }),
             }),
         );
