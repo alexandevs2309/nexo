@@ -105,7 +105,7 @@ pub fn main() -> ExitCode {
             true
         }
     });
-    *MOTOR_PREFERIDO.lock().unwrap() = motor;
+    *MOTOR_PREFERIDO.lock().unwrap_or_else(|e| e.into_inner()) = motor;
 
     if args.is_empty() {
         // Si hay un proyecto válido, ejecutarlo; si no, mostrar ayuda.
@@ -233,7 +233,7 @@ pub fn main() -> ExitCode {
                 }
                 return ExitCode::from(1);
             }
-            *crate::hir::MODULO_ERROR.lock().unwrap() = None;
+            *crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
             let hir = match hir::lower_programa(&sentencias, &ctx) {
                 Ok(h) => h,
                 Err(e) => {
@@ -241,7 +241,7 @@ pub fn main() -> ExitCode {
                     return ExitCode::from(1);
                 }
             };
-            if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap().take() {
+            if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 eprintln!("{e}");
                 return ExitCode::from(1);
             }
@@ -849,9 +849,9 @@ fn compilar_fuente_a_mir(fuente: &str) -> Result<crate::mir::MirPrograma, String
             .collect::<Vec<_>>()
             .join("\n"));
     }
-    *crate::hir::MODULO_ERROR.lock().unwrap() = None;
+    *crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let hir = crate::hir::lower_programa(&sentencias, &ctx).map_err(|e| format!("{:?}", e))?;
-    if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap().take() {
+    if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()).take() {
         return Err(e);
     }
     gate_hir(&hir)?;
@@ -953,7 +953,7 @@ fn depurar_archivo(args: &[OsString]) -> ExitCode {
     let mut ctx = ContextoSemantico::con_cargador(cargador, Some(ruta_str.clone()));
     ctx.set_archivo_actual(Some(PathBuf::from(&ruta_str)));
     let _ = ctx.analizar_programa(&sentencias);
-    *crate::hir::MODULO_ERROR.lock().unwrap() = None;
+    *crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let hir = match crate::hir::lower_programa(&sentencias, &ctx) {
         Ok(h) => h,
         Err(e) => {
@@ -961,7 +961,7 @@ fn depurar_archivo(args: &[OsString]) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap().take() {
+    if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()).take() {
         eprintln!("{}", e);
         return ExitCode::from(1);
     }
@@ -2051,7 +2051,7 @@ fn analizar_archivo(ruta: &Path) -> ExitCode {
         }
         return ExitCode::from(1);
     }
-    *crate::hir::MODULO_ERROR.lock().unwrap() = None;
+    *crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let hir = match hir::lower_programa(&sentencias, &ctx) {
         Ok(h) => h,
         Err(errs) => {
@@ -2061,7 +2061,7 @@ fn analizar_archivo(ruta: &Path) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap().take() {
+    if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()).take() {
         eprintln!("{e}");
         return ExitCode::from(1);
     }
@@ -2242,7 +2242,7 @@ fn ejecutar_fuente(
     archivo: Option<String>,
     cargador: Option<Arc<Mutex<CargadorModulos>>>,
 ) -> Result<Option<Valor>, String> {
-    let motor = MOTOR_PREFERIDO.lock().unwrap().clone();
+    let motor = MOTOR_PREFERIDO.lock().unwrap_or_else(|e| e.into_inner()).clone();
     if motor == "vm" {
         match ejecutar_fuente_vm(fuente, archivo.clone(), cargador.clone()) {
             Ok(v) => return Ok(v),
@@ -2394,9 +2394,9 @@ fn ejecutar_fuente_vm(
             .join("\\n"));
     }
     // Limpiar error previo de módulo.
-    *crate::hir::MODULO_ERROR.lock().unwrap() = None;
+    *crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let hir = crate::hir::lower_programa(&sentencias, &ctx).map_err(|e| format!("{:?}", e))?;
-    if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap().take() {
+    if let Some(e) = crate::hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()).take() {
         return Err(e);
     }
     gate_hir(&hir)?;

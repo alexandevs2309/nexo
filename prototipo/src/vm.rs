@@ -377,7 +377,7 @@ impl MaquinaVirtual {
 
     /// Devuelve la traza capturada hasta ahora.
     pub fn traza(&self) -> Vec<String> {
-        self.traza_salida.lock().unwrap().clone()
+        self.traza_salida.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Registra una función nativa (FFI / integrada) bajo `nombre`.
@@ -419,7 +419,7 @@ impl MaquinaVirtual {
             "mostrar",
             std::sync::Arc::new(move |args: &[Valor]| {
                 let texto = args.first().map(|v| v.to_string()).unwrap_or_default();
-                salida.lock().unwrap().push(format!("{texto}\n"));
+                salida.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{texto}\n"));
                 println!("{texto}");
                 Ok(Valor::Nulo)
             }),
@@ -429,7 +429,7 @@ impl MaquinaVirtual {
             "mostrar_sin_salto",
             std::sync::Arc::new(move |args: &[Valor]| {
                 let texto = args.first().map(|v| v.to_string()).unwrap_or_default();
-                salida.lock().unwrap().push(texto.clone());
+                salida.lock().unwrap_or_else(|e| e.into_inner()).push(texto.clone());
                 print!("{texto}");
                 Ok(Valor::Nulo)
             }),
@@ -1593,7 +1593,7 @@ impl MaquinaVirtual {
             "crear_canal",
             std::sync::Arc::new(|_args: &[Valor]| {
                 let reg = crate::evaluador::canales_actual();
-                let mut canales = reg.lock().unwrap();
+                let mut canales = reg.lock().unwrap_or_else(|e| e.into_inner());
                 let id = canales.len();
                 canales.push(crate::evaluador::crear_canal_nuevo());
                 Ok(Valor::Entero(id as i64))
@@ -1613,14 +1613,14 @@ impl MaquinaVirtual {
                 };
                 let valor = args.get(1).cloned().unwrap_or(Valor::Nulo);
                 let reg = crate::evaluador::canales_actual();
-                let canales = reg.lock().unwrap();
+                let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
                 if id >= canales.len() {
                     return Err(ErrorVm::CanalInexistente { id });
                 }
                 let canal = std::sync::Arc::clone(&canales[id]);
                 drop(canales);
                 let (lock, cv) = &*canal;
-                let mut estado = lock.lock().unwrap();
+                let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
                 if estado.cerrado {
                     return Err(ErrorVm::CanalCerrado { id });
                 }
@@ -1642,14 +1642,14 @@ impl MaquinaVirtual {
                     }
                 };
                 let reg = crate::evaluador::canales_actual();
-                let canales = reg.lock().unwrap();
+                let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
                 if id >= canales.len() {
                     return Err(ErrorVm::CanalInexistente { id });
                 }
                 let canal = std::sync::Arc::clone(&canales[id]);
                 drop(canales);
                 let (lock, cv) = &*canal;
-                let mut estado = lock.lock().unwrap();
+                let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
                 loop {
                     if !estado.buffer.is_empty() {
                         return Ok(estado.buffer.remove(0));
@@ -1674,14 +1674,14 @@ impl MaquinaVirtual {
                     }
                 };
                 let reg = crate::evaluador::canales_actual();
-                let canales = reg.lock().unwrap();
+                let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
                 if id >= canales.len() {
                     return Err(ErrorVm::CanalInexistente { id });
                 }
                 let canal = std::sync::Arc::clone(&canales[id]);
                 drop(canales);
                 let (lock, cv) = &*canal;
-                let mut estado = lock.lock().unwrap();
+                let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
                 estado.cerrado = true;
                 cv.notify_all();
                 Ok(Valor::Nulo)
@@ -1722,7 +1722,7 @@ impl MaquinaVirtual {
 
     /// Salida capturada de mostrar/mostrar_sin_salto.
     pub fn salida(&self) -> Vec<String> {
-        self.salida.lock().unwrap().clone()
+        self.salida.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Cantidad de globals del programa actual.
@@ -1914,7 +1914,7 @@ impl MaquinaVirtual {
         };
         let es_init = funcion.nombre == "__init";
         if self.traza && !es_init {
-            self.traza_salida.lock().unwrap().push(format!(
+            self.traza_salida.lock().unwrap_or_else(|e| e.into_inner()).push(format!(
                 "→ {}({})",
                 funcion.nombre,
                 args.iter()
@@ -2495,7 +2495,7 @@ impl MaquinaVirtual {
                 .map_err(|e| e.to_string())
         });
         let reg_tareas = crate::evaluador::tareas_actual();
-        let mut tareas = reg_tareas.lock().unwrap();
+        let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
         let id = tareas.len();
         tareas.push(Some(handle));
         Ok(Valor::Entero(id as i64))
@@ -2514,7 +2514,7 @@ impl MaquinaVirtual {
         };
         let handle = {
             let reg_tareas = crate::evaluador::tareas_actual();
-            let mut tareas = reg_tareas.lock().unwrap();
+            let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
             if id >= tareas.len() {
                 return Err(ErrorVm::TareaInexistente { id });
             }
@@ -2661,7 +2661,7 @@ impl MaquinaVirtual {
             }
             [MirProjection::Celda] => match local_val {
                 Valor::Celda(c) => {
-                    let mut guard = c.lock().unwrap();
+                    let mut guard = c.lock().unwrap_or_else(|e| e.into_inner());
                     *guard = valor;
                     Ok(())
                 }
@@ -2796,7 +2796,7 @@ impl MaquinaVirtual {
                 let base_v = self.operando_a_valor(locals, base)?;
                 match &base_v {
                     Valor::Celda(c) => {
-                        let guard = c.lock().unwrap();
+                        let guard = c.lock().unwrap_or_else(|e| e.into_inner());
                         Ok(guard.clone())
                     }
                     otro => Err(ErrorVm::TipoEsperado {

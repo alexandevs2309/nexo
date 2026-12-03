@@ -631,7 +631,7 @@ fn generar_stmt(out: &mut String, stmt: &MirStmt, indent: usize, ctx: &CtxFn) {
                             ));
                             out.push_str(&format!("{}    }}\n", pad));
                             out.push_str(&format!(
-                                "{}    Valor::Celda(c) => {{\n{}        let mut g = c.lock().unwrap();\n{}        match &mut *g {{\n{}            Valor::EstructuraNominal {{ campos, .. }} => {{\n{}                if {idx} < campos.len() {{ campos[{idx}] = {rhs}; }}\n{}                else {{ return Err(RuntimeError(\"BAS-7124: índice de campo nominal fuera de rango\".to_string())); }}\n{}            }}\n{}            _ => {{ return Err(RuntimeError(\"BAS-7124: asignación nominal sobre valor no nominal\".to_string())); }}\n{}        }}\n{}    }}\n",
+                                "{}    Valor::Celda(c) => {{\n{}        let mut g = c.lock().unwrap_or_else(|e| e.into_inner());\n{}        match &mut *g {{\n{}            Valor::EstructuraNominal {{ campos, .. }} => {{\n{}                if {idx} < campos.len() {{ campos[{idx}] = {rhs}; }}\n{}                else {{ return Err(RuntimeError(\"BAS-7124: índice de campo nominal fuera de rango\".to_string())); }}\n{}            }}\n{}            _ => {{ return Err(RuntimeError(\"BAS-7124: asignación nominal sobre valor no nominal\".to_string())); }}\n{}        }}\n{}    }}\n",
                                 pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, idx = idx_campo, rhs = rhs
                             ));
                             out.push_str(&format!(
@@ -792,7 +792,7 @@ fn generar_stmt(out: &mut String, stmt: &MirStmt, indent: usize, ctx: &CtxFn) {
         MirStmt::AsignacionGlobal { global, valor } => {
             let rhs = generar_rvalue(valor, ctx);
             out.push_str(&format!(
-                "{}bsk_g().lock().unwrap()[{}] = {};\n",
+                "{}bsk_g().lock().unwrap_or_else(|e| e.into_inner())[{}] = {};\n",
                 pad, global.0, rhs
             ));
         }
@@ -864,7 +864,7 @@ fn generar_operando(op: &MirOperand) -> String {
     match op {
         MirOperand::Copy(l) | MirOperand::Move(l) => format!("l{}.clone()", l.0),
         MirOperand::Const(c) => const_to_valor(c),
-        MirOperand::Global(g) => format!("bsk_g().lock().unwrap()[{}].clone()", g.0),
+        MirOperand::Global(g) => format!("bsk_g().lock().unwrap_or_else(|e| e.into_inner())[{}].clone()", g.0),
     }
 }
 

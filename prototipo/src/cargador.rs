@@ -81,7 +81,7 @@ impl CargadorModulos {
         archivo_importador: Option<&Path>,
     ) -> Result<PathBuf, ErrorEjecucion> {
         let root = {
-            let c = cargador.lock().unwrap();
+            let c = cargador.lock().unwrap_or_else(|e| e.into_inner());
             match &c.root_canonical {
                 Some(r) => r.clone(),
                 None => {
@@ -148,7 +148,7 @@ impl CargadorModulos {
     ) -> Result<Arc<ModuloCargado>, ErrorEjecucion> {
         // 0. Validar raíz.
         let root = {
-            let c = cargador.lock().unwrap();
+            let c = cargador.lock().unwrap_or_else(|e| e.into_inner());
             match &c.root_canonical {
                 Some(r) => r.clone(),
                 None => {
@@ -215,7 +215,7 @@ impl CargadorModulos {
 
         // 5. Caché.
         {
-            let c = cargador.lock().unwrap();
+            let c = cargador.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(modulo) = c.cache.get(&canonical) {
                 return Ok(modulo.clone());
             }
@@ -235,7 +235,7 @@ impl CargadorModulos {
         // 7. Marcar como en carga.
         {
             let cache_hit = {
-                let c = cargador.lock().unwrap();
+                let c = cargador.lock().unwrap_or_else(|e| e.into_inner());
                 if c.cache.contains_key(&canonical) {
                     Some(c.cache.get(&canonical).unwrap().clone())
                 } else {
@@ -245,19 +245,19 @@ impl CargadorModulos {
             if let Some(m) = cache_hit {
                 return Ok(m);
             }
-            cargador.lock().unwrap().en_carga_insert(canonical.clone());
+            cargador.lock().unwrap_or_else(|e| e.into_inner()).en_carga_insert(canonical.clone());
         }
 
         // 8. Cargar internamente.
         let resultado = CargadorModulos::cargar_interno(cargador, &canonical);
 
         // 9. Limpiar marca.
-        cargador.lock().unwrap().en_carga.remove(&canonical);
+        cargador.lock().unwrap_or_else(|e| e.into_inner()).en_carga.remove(&canonical);
 
         match resultado {
             Ok(modulo) => {
                 let rc = Arc::new(modulo);
-                cargador.lock().unwrap().cache.insert(canonical, rc.clone());
+                cargador.lock().unwrap_or_else(|e| e.into_inner()).cache.insert(canonical, rc.clone());
                 Ok(rc)
             }
             Err(e) => Err(e),

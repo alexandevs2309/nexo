@@ -161,7 +161,7 @@ pub fn cargar_libreria(ruta: &str) -> Result<i64, CausaFfi> {
     let libreria =
         unsafe { libloading::Library::new(ruta) }.map_err(|e| clasificar_error_carga(ruta, e))?;
     let id = SIGUIENTE_ID_FFI.fetch_add(1, Ordering::SeqCst);
-    LIBRERIAS_FFI.lock().unwrap().insert(id, Arc::new(libreria));
+    LIBRERIAS_FFI.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Arc::new(libreria));
     Ok(id)
 }
 

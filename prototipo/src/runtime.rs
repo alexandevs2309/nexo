@@ -588,7 +588,7 @@ impl Valor {
 
     pub fn leer_celda(&self) -> Result<Valor, RuntimeError> {
         match self {
-            Valor::Celda(c) => Ok(c.lock().unwrap().clone()),
+            Valor::Celda(c) => Ok(c.lock().unwrap_or_else(|e| e.into_inner()).clone()),
             otro => Err(RuntimeError(format!(
                 "se esperaba «celda», se encontró «{}»",
                 otro.nombre()
@@ -599,7 +599,7 @@ impl Valor {
     pub fn escribir_celda(&self, v: Valor) -> Result<(), RuntimeError> {
         match self {
             Valor::Celda(c) => {
-                *c.lock().unwrap() = v;
+                *c.lock().unwrap_or_else(|e| e.into_inner()) = v;
                 Ok(())
             }
             otro => Err(RuntimeError(format!(
