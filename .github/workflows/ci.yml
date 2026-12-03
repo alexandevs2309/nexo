@@ -192,6 +192,18 @@ jobs:
         run: |
           TARBALL="$(ls dist/basilisco-*-*.tar.gz | head -1)"
           bash scripts/test-install-clean-linux.sh "$TARBALL" || echo "SMOKE_NO_CERTIFICADO_EN_ESTE_RUNNER"
+      - name: Smoke basico (Windows, no certificante)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist/basilisco-*-windows-*.zip | Select-Object -First 1
+          $tmp = Join-Path $env:RUNNER_TEMP 'bsk-smoke'
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          Expand-Archive -Path $zip.FullName -DestinationPath $tmp -Force
+          $exe = Get-ChildItem -Path $tmp -Recurse -Filter basilisco.exe | Select-Object -First 1
+          & $exe.FullName --version
+          $bsk = Get-ChildItem -Path $tmp -Recurse -Filter bsk.exe | Select-Object -First 1
+          & $bsk.FullName --version
       - name: Subir artefacto
         uses: actions/upload-artifact@v4
         with:
