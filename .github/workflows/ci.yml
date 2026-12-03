@@ -61,6 +61,26 @@ jobs:
           cargo uninstall --root $installRoot basilisco
         working-directory: prototipo
 
+  msrv:
+    name: MSRV 1.94 (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Rust MSRV
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.94.0"
+      - name: Registrar toolchain
+        run: |
+          rustc -Vv
+          cargo -V
+      - name: Cargo check
+        run: cargo check --all-targets
+        working-directory: prototipo
+      - name: Ejecutar pruebas
+        run: cargo test --workspace --verbose
+        working-directory: prototipo
+
   e2e-postgres:
     name: E2E PostgreSQL
     runs-on: ubuntu-latest
