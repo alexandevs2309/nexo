@@ -873,10 +873,9 @@ impl std::fmt::Display for CausaError {
                 f,
                 "índice de texto {indice} fuera de rango (longitud {longitud})"
             ),
-            CausaError::IndiceFueraDeRango { indice, tamano } => write!(
-                f,
-                "índice {indice} fuera de rango (tamaño {tamano})"
-            ),
+            CausaError::IndiceFueraDeRango { indice, tamano } => {
+                write!(f, "índice {indice} fuera de rango (tamaño {tamano})")
+            }
             CausaError::ErrorJson { detalle } => write!(f, "error de JSON: {detalle}"),
             CausaError::ConversionTextoInvalida { valor, esperado } => {
                 write!(f, "no se puede convertir \"{valor}\" a {esperado}")
@@ -916,7 +915,9 @@ impl std::fmt::Display for CausaError {
             }
             CausaError::FFIInvalido { causa } => write!(f, "{causa}"),
             CausaError::NoSoportado { mensaje } => write!(f, "{mensaje}"),
-            CausaError::ErrorDeRed { url, detalle } => write!(f, "error de red en '{url}': {detalle}"),
+            CausaError::ErrorDeRed { url, detalle } => {
+                write!(f, "error de red en '{url}': {detalle}")
+            }
             CausaError::TareaInexistente { id } => write!(f, "tarea inexistente: {id}"),
             CausaError::TareaYaEsperada { id } => write!(f, "tarea ya esperada: {id}"),
             CausaError::TareaFallida { id, detalle } => write!(f, "tarea falló: {id}: {detalle}"),
@@ -2267,7 +2268,8 @@ impl Entorno {
                         } else {
                             drop(cache);
                             {
-                                let mut guard = IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner());
+                                let mut guard =
+                                    IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner());
                                 if !guard.insert(ruta_path.clone()) {
                                     return Err(error(
                                         CausaError::ErrorDeArchivo {
@@ -2282,7 +2284,10 @@ impl Entorno {
                             let fuente = match fs::read_to_string(&ruta_path) {
                                 Ok(f) => f,
                                 Err(e) => {
-                                    IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner()).remove(&ruta_path);
+                                    IMPORTANDO
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .remove(&ruta_path);
                                     return Err(error(
                                         CausaError::ErrorDeArchivo {
                                             ruta: ruta.clone(),
@@ -2296,7 +2301,10 @@ impl Entorno {
                             let tokens = match Lexer::nuevo(&fuente).tokenizar() {
                                 Ok(t) => t,
                                 Err(e) => {
-                                    IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner()).remove(&ruta_path);
+                                    IMPORTANDO
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .remove(&ruta_path);
                                     return Err(error(
                                         CausaError::ErrorDeArchivo {
                                             ruta: ruta.clone(),
@@ -2310,7 +2318,10 @@ impl Entorno {
                             let sentencias = match Parser::nuevo(tokens).parsear_programa() {
                                 Ok(s) => s,
                                 Err(e) => {
-                                    IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner()).remove(&ruta_path);
+                                    IMPORTANDO
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .remove(&ruta_path);
                                     return Err(error(
                                         CausaError::ErrorDeArchivo {
                                             ruta: ruta.clone(),
@@ -2323,7 +2334,10 @@ impl Entorno {
                             };
                             let mut env_mod = Entorno::nueva();
                             let resultado = env_mod.ejecutar_programa(&sentencias);
-                            IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner()).remove(&ruta_path);
+                            IMPORTANDO
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .remove(&ruta_path);
                             resultado?;
                             let mut cache = CACHE_MODULOS.lock().unwrap_or_else(|e| e.into_inner());
                             cache.insert(ruta_path.clone(), env_mod.clone());
@@ -2843,7 +2857,8 @@ impl Entorno {
                         } else {
                             drop(cache);
                             {
-                                let mut guard = IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner());
+                                let mut guard =
+                                    IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner());
                                 if !guard.insert(ruta_path.clone()) {
                                     return Err(error(
                                         CausaError::ErrorDeArchivo {
@@ -2858,7 +2873,10 @@ impl Entorno {
                             let fuente = match fs::read_to_string(&ruta_path) {
                                 Ok(f) => f,
                                 Err(e) => {
-                                    IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner()).remove(&ruta_path);
+                                    IMPORTANDO
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .remove(&ruta_path);
                                     return Err(error(
                                         CausaError::ErrorDeArchivo {
                                             ruta: ruta.clone(),
@@ -2872,7 +2890,10 @@ impl Entorno {
                             let tokens = match Lexer::nuevo(&fuente).tokenizar() {
                                 Ok(t) => t,
                                 Err(e) => {
-                                    IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner()).remove(&ruta_path);
+                                    IMPORTANDO
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .remove(&ruta_path);
                                     return Err(error(
                                         CausaError::ErrorDeArchivo {
                                             ruta: ruta.clone(),
@@ -2886,7 +2907,10 @@ impl Entorno {
                             let sentencias = match Parser::nuevo(tokens).parsear_programa() {
                                 Ok(s) => s,
                                 Err(e) => {
-                                    IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner()).remove(&ruta_path);
+                                    IMPORTANDO
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .remove(&ruta_path);
                                     return Err(error(
                                         CausaError::ErrorDeArchivo {
                                             ruta: ruta.clone(),
@@ -2899,7 +2923,10 @@ impl Entorno {
                             };
                             let mut env_mod = Entorno::nueva();
                             let resultado = env_mod.ejecutar_programa(&sentencias);
-                            IMPORTANDO.lock().unwrap_or_else(|e| e.into_inner()).remove(&ruta_path);
+                            IMPORTANDO
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .remove(&ruta_path);
                             resultado?;
                             let mut cache = CACHE_MODULOS.lock().unwrap_or_else(|e| e.into_inner());
                             cache.insert(ruta_path.clone(), env_mod.clone());
@@ -3342,8 +3369,18 @@ impl Entorno {
                                         self.funciones.insert(nombre.clone(), f.clone());
                                     }
                                 }
-                            } else if modulo.entorno.lock().unwrap_or_else(|e| e.into_inner()).variable(&nombre).is_some()
-                                || modulo.entorno.lock().unwrap_or_else(|e| e.into_inner()).funcion(&nombre).is_some()
+                            } else if modulo
+                                .entorno
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .variable(&nombre)
+                                .is_some()
+                                || modulo
+                                    .entorno
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .funcion(&nombre)
+                                    .is_some()
                             {
                                 return Err(error(
                                     CausaError::SimbodoPrivado {
@@ -4152,8 +4189,17 @@ fn evaluar_con(e: &Expresion, env: &mut Entorno) -> Result<Valor, ErrorEjecucion
                                 ))
                             }
                         }
-                    } else if m.entorno.lock().unwrap_or_else(|e| e.into_inner()).variable(miembro).is_some()
-                        || m.entorno.lock().unwrap_or_else(|e| e.into_inner()).funcion(miembro).is_some()
+                    } else if m
+                        .entorno
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .variable(miembro)
+                        .is_some()
+                        || m.entorno
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .funcion(miembro)
+                            .is_some()
                     {
                         Err(error(
                             CausaError::SimbodoPrivado {
@@ -4696,7 +4742,13 @@ fn evaluar_llamada_indirecta(
                     modulo.exportaciones.get(&miembro)
                 {
                     f.clone()
-                } else if modulo.entorno.lock().unwrap_or_else(|e| e.into_inner()).funcion(&miembro).is_some() {
+                } else if modulo
+                    .entorno
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .funcion(&miembro)
+                    .is_some()
+                {
                     return Err(error(
                         CausaError::SimbodoPrivado {
                             nombre: miembro.clone(),
@@ -4730,7 +4782,11 @@ fn evaluar_llamada_indirecta(
                         columna,
                     ));
                 }
-                let mut env_func = modulo.entorno.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let mut env_func = modulo
+                    .entorno
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
                 if env_func.cargador.is_none() {
                     env_func.cargador = env.cargador.clone();
                 }
@@ -5592,7 +5648,10 @@ fn evaluar_builtin(
                             .create(true)
                             .truncate(true)
                             .open(&ruta_segura),
-                        "agregar" => OpenOptions::new().append(true).create(true).open(&ruta_segura),
+                        "agregar" => OpenOptions::new()
+                            .append(true)
+                            .create(true)
+                            .open(&ruta_segura),
                         _ => {
                             return Err(err_builtin(
                                 CausaError::ErrorDeArchivo {
@@ -7089,11 +7148,7 @@ fn evaluar_builtin(
             let (lock, cv) = &*canal;
             let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
             if estado.cerrado {
-                return Err(err_builtin(
-                    CausaError::CanalCerrado { id },
-                    linea,
-                    columna,
-                ));
+                return Err(err_builtin(CausaError::CanalCerrado { id }, linea, columna));
             }
             estado.buffer.push(valor);
             cv.notify_one();
@@ -7666,7 +7721,11 @@ fn validar_ruta_archivo(
     columna: usize,
 ) -> Result<std::path::PathBuf, ErrorEjecucion> {
     let root = match &entorno.cargador {
-        Some(c) => c.lock().unwrap_or_else(|e| e.into_inner()).root().to_path_buf(),
+        Some(c) => c
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .root()
+            .to_path_buf(),
         None => std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
     };
     let root = std::fs::canonicalize(&root).unwrap_or(root);
@@ -8231,7 +8290,9 @@ mod tests {
     fn f10_tarea_sobrevive_fin_main_vm() {
         let _g = instalar_contexto_ejecucion();
         let reg = canales_actual();
-        reg.lock().unwrap_or_else(|e| e.into_inner()).push(crear_canal_nuevo());
+        reg.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(crear_canal_nuevo());
         let src = r#"
 funcion worker() -> entero {
     sea i = 0
@@ -8277,7 +8338,9 @@ funcion main() -> entero {
     fn f10_tarea_sobrevive_fin_main_tw() {
         let _g = instalar_contexto_ejecucion();
         let reg = canales_actual();
-        reg.lock().unwrap_or_else(|e| e.into_inner()).push(crear_canal_nuevo());
+        reg.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(crear_canal_nuevo());
         let src = r#"
 funcion worker() -> entero {
     sea i = 0

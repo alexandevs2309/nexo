@@ -864,7 +864,10 @@ fn generar_operando(op: &MirOperand) -> String {
     match op {
         MirOperand::Copy(l) | MirOperand::Move(l) => format!("l{}.clone()", l.0),
         MirOperand::Const(c) => const_to_valor(c),
-        MirOperand::Global(g) => format!("bsk_g().lock().unwrap_or_else(|e| e.into_inner())[{}].clone()", g.0),
+        MirOperand::Global(g) => format!(
+            "bsk_g().lock().unwrap_or_else(|e| e.into_inner())[{}].clone()",
+            g.0
+        ),
     }
 }
 

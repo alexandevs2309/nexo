@@ -21,7 +21,10 @@ fn dir_temporal() -> PathBuf {
         .as_nanos();
     let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
     let tid = std::thread::current().id();
-    let base = std::env::current_dir().unwrap().join("target").join("tmp-c3-io");
+    let base = std::env::current_dir()
+        .unwrap()
+        .join("target")
+        .join("tmp-c3-io");
     let ruta = base.join(format!("basilisco-io-{nanos}-{seq}-{tid:?}"));
     fs::create_dir_all(&ruta).unwrap();
     ruta
@@ -87,7 +90,10 @@ fn leer_todo_devuelve_contenido() {
 #[test]
 fn existe_archivo_y_helpers_ruta() {
     // Helpers usan validar_ruta_archivo (raíz proyecto/cwd); crear dentro de cwd.
-    let base = std::env::current_dir().unwrap().join("target").join("tmp-c3-io");
+    let base = std::env::current_dir()
+        .unwrap()
+        .join("target")
+        .join("tmp-c3-io");
     fs::create_dir_all(&base).unwrap();
     let ruta = base.join(format!("helper-{}.txt", std::process::id()));
     let ruta_str = ruta.to_string_lossy().replace('\\', "/");
@@ -108,7 +114,10 @@ fn existe_archivo_y_helpers_ruta() {
 
 #[test]
 fn existe_archivo_falso_para_inexistente() {
-    let base = std::env::current_dir().unwrap().join("target").join("tmp-c3-io");
+    let base = std::env::current_dir()
+        .unwrap()
+        .join("target")
+        .join("tmp-c3-io");
     fs::create_dir_all(&base).unwrap();
     let ruta = base.join(format!("nope-{}.txt", std::process::id()));
     let ruta_str = ruta.to_string_lossy().replace('\\', "/");

@@ -2906,7 +2906,8 @@ fn cargar_modulo_items(
         }
     }
     let Some(contenido) = contenido else {
-        *MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("no se pudo cargar '{}'", ruta));
+        *MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(format!("no se pudo cargar '{}'", ruta));
         return Vec::new();
     };
     // Detección de ciclos: si la ruta ya está en carga, abortar.
@@ -3087,7 +3088,10 @@ fn cargar_modulo_items(
     }
     // Liberar la marca de carga.
     if let Some(p) = &ruta_resuelta {
-        MODULOS_EN_CARGA.lock().unwrap_or_else(|e| e.into_inner()).remove(p);
+        MODULOS_EN_CARGA
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(p);
     }
     // Incorporar clausuras anidadas (ya están en hir.items tras lower_programa).
     items

@@ -324,9 +324,8 @@ fn json_serializar_real_nan_es_error() {
     // 0.0 / 0.0 en BASILISCO es error antes de llegar a JSON; usamos otra vía:
     // un handle de archivo es un tipo no serializable en JSON.
     let _ = std::fs::create_dir_all("target/tmp-c4-json");
-    let err = ejecutar_err(
-        "json_serializar(abrir(\"target/tmp-c4-json/archivo.txt\", \"escribir\"))",
-    );
+    let err =
+        ejecutar_err("json_serializar(abrir(\"target/tmp-c4-json/archivo.txt\", \"escribir\"))");
     assert!(
         err.contains("archivo") || err.contains("serializable") || err.contains("JSON"),
         "mensaje inesperado: {err}"

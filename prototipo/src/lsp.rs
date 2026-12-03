@@ -345,7 +345,11 @@ impl ServidorLsp {
             *hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
             match hir::lower_programa_con_archivo(&sentencias, &ctx, Some(uri.to_string())) {
                 Ok(hir_prog) => {
-                    if let Some(e) = hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                    if let Some(e) = hir::MODULO_ERROR
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take()
+                    {
                         diags.push(Diagnostico::error(
                             e,
                             Some(Span::punto(Some(uri.to_string()), 1, 1)),
@@ -378,7 +382,11 @@ impl ServidorLsp {
                     }
                 }
                 Err(errs_lower) => {
-                    if let Some(e) = hir::MODULO_ERROR.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                    if let Some(e) = hir::MODULO_ERROR
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take()
+                    {
                         diags.push(Diagnostico::error(
                             e,
                             Some(Span::punto(Some(uri.to_string()), 1, 1)),

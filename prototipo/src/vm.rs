@@ -649,7 +649,11 @@ impl MaquinaVirtual {
                     Some(_) => {
                         return Err(ErrorVm::AsignacionIncompatible {
                             esperado: "texto, lista, arreglo u objeto".to_string(),
-                            obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                            obtenido: args
+                                .first()
+                                .map(|v| v.nombre_tipo())
+                                .unwrap_or("nada")
+                                .to_string(),
                         });
                     }
                     None => 0,
@@ -668,7 +672,11 @@ impl MaquinaVirtual {
                 }
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "número".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -708,7 +716,11 @@ impl MaquinaVirtual {
                 Some(Valor::Texto(s)) => Ok(Valor::Texto(s.to_uppercase())),
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "texto".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -718,7 +730,11 @@ impl MaquinaVirtual {
                 Some(Valor::Texto(s)) => Ok(Valor::Texto(s.to_lowercase())),
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "texto".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -729,7 +745,11 @@ impl MaquinaVirtual {
                 Some(Valor::Arreglo(e)) | Some(Valor::Lista(e)) => Ok(Valor::Logico(e.is_empty())),
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "texto, arreglo o lista".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -748,7 +768,11 @@ impl MaquinaVirtual {
                 }),
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "arreglo, lista o texto".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -887,7 +911,11 @@ impl MaquinaVirtual {
                 Some(Valor::Texto(s)) => Ok(Valor::Texto(s.trim().to_string())),
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "texto".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -1220,7 +1248,11 @@ impl MaquinaVirtual {
                 }
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "arreglo, lista o texto".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -1244,7 +1276,11 @@ impl MaquinaVirtual {
                 }
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "arreglo, lista o texto".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -1276,7 +1312,11 @@ impl MaquinaVirtual {
                 },
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "texto".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -1292,7 +1332,11 @@ impl MaquinaVirtual {
                 },
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "texto".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -1308,7 +1352,11 @@ impl MaquinaVirtual {
                 },
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "texto".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
@@ -1340,7 +1388,11 @@ impl MaquinaVirtual {
                 }
                 _ => Err(ErrorVm::AsignacionIncompatible {
                     esperado: "arreglo o lista".to_string(),
-                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
+                    obtenido: args
+                        .first()
+                        .map(|v| v.nombre_tipo())
+                        .unwrap_or("nada")
+                        .to_string(),
                 }),
             }),
         );
