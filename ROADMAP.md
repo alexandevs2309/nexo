@@ -1,5 +1,7 @@
 # ROADMAP BASILISCO
 
+> **Nota de vigencia (2026-12):** este roadmap es un snapshot histórico (2026-11-05, base v0.7.0). Para el estado actual, usa `DEVELOPMENT_STATE.md`, `ROADMAP_MASTER.md` y `docs/reports/` como fuentes autoritativas. La versión publicada actual de la línea es 0.8.0.
+
 **Generado:** 2026-11-05  
 **Basado en:** auditoría directa del código (commit `1267bc0`, v0.7.0, 782 tests)
 

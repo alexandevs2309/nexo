@@ -53,9 +53,9 @@ Las plantillas oficiales se distribuyen con el binario y se mantienen compatible
 
 | ID | Nombre | Descripción | Versión mínima de BASILISCO |
 |---|---|---|---|
-| `consola` | Aplicación de consola | Menú, E/S básica, funciones | 0.7.0 |
-| `biblioteca` | Biblioteca/módulo | Funciones públicas, manifiesto, pruebas básicas | 0.7.0 |
-| `inventario` | Sistema de inventario | Modelo de datos, persistencia JSON, menú | 0.7.0 |
+| `consola` | Aplicación de consola | Menú, E/S básica, funciones | 0.7.0 (vigente en 0.8.0) |
+| `biblioteca` | Biblioteca/módulo | Funciones públicas, manifiesto, pruebas básicas | 0.7.0 (vigente en 0.8.0) |
+| `inventario` | Sistema de inventario | Modelo de datos, persistencia JSON, menú | 0.7.0 (vigente en 0.8.0) |
 | `rest-api` | API REST | Rutas HTTP, serialización JSON, manejo de errores | FUTURO (requiere stdlib HTTP) |
 | `pos` | Punto de venta | Inventario, ventas, facturación, persistencia | FUTURO |
 
@@ -141,7 +141,7 @@ Para las plantillas del registro (futuro), la actualización sigue el mismo cicl
 
 ## 6. Compatibilidad
 
-- Una plantilla para BASILISCO 0.7.0 no debe usar características de 0.9.0
+- Una plantilla para la línea 0.8.x no debe usar características no publicadas o no disponibles en esa línea
 - El campo `basilisco_minimo` en `bsk-template.toml` es obligatorio y se verifica en tiempo de generación
 - Las plantillas no usan características marcadas como EXPERIMENTAL en la documentación oficial
 

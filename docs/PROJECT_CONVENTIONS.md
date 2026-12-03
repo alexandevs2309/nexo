@@ -15,7 +15,7 @@ Estas convenciones son la forma oficial de organizar código BASILISCO. No son s
 | `kebab-case` | Nombre de archivos `.bsk` | `producto.bsk`, `gestor-ventas.bsk` |
 | Sin espacios | No usar espacios en nombres de archivo | `✓ mi-modulo.bsk` / `✗ mi modulo.bsk` |
 | Solo ASCII | Nombres de archivo solo con ASCII | `✓ usuario.bsk` / `✗ usuário.bsk` |
-| Extensión `.bsk` | Canónica desde v0.7.0 | `main.bsk`, `lib.bsk` |
+| Extensión `.bsk` | Canónica (establecida en la línea 0.7.x; vigente en 0.8.0) | `main.bsk`, `lib.bsk` |
 | Extensión `.nexo` | Legado, aceptada pero no recomendada | Solo para archivos heredados |
 
 **Archivos especiales con nombre fijo:**
