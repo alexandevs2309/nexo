@@ -1009,6 +1009,11 @@ pub fn normalizar_error_vm(e: &ErrorVm) -> ErrorNormalizado {
             datos.insert("tamano".into(), tamano.to_string());
             (CategoriaError::IndiceFueraDeRango, None)
         }
+        ErrorVm::IndiceTextoFueraDeRango { indice, longitud } => {
+            datos.insert("indice".into(), indice.to_string());
+            datos.insert("longitud".into(), longitud.to_string());
+            (CategoriaError::IndiceTextoFueraDeRango, None)
+        }
         ErrorVm::CampoInexistente { campo } => {
             datos.insert("campo".into(), campo.clone());
             (CategoriaError::CampoInexistente, None)

@@ -64,6 +64,8 @@ pub enum ErrorVm {
     },
     /// Acceso fuera de los límites de un arreglo/lista.
     IndiceFueraDeRango { indice: i64, tamano: usize },
+    /// Índice de texto fuera de rango (paridad TW E1026).
+    IndiceTextoFueraDeRango { indice: i64, longitud: usize },
     /// El campo no existe en el objeto.
     CampoInexistente { campo: String },
     /// Conversión de texto a número inválida.
@@ -155,6 +157,10 @@ impl std::fmt::Display for ErrorVm {
             ErrorVm::IndiceFueraDeRango { indice, tamano } => {
                 write!(f, "índice {indice} fuera de rango (tamaño {tamano})")
             }
+            ErrorVm::IndiceTextoFueraDeRango { indice, longitud } => write!(
+                f,
+                "índice de texto {indice} fuera de rango (longitud {longitud})"
+            ),
             ErrorVm::CampoInexistente { campo } => write!(f, "campo inexistente: {campo}"),
             ErrorVm::ConversionInvalido { valor, esperado } => {
                 write!(f, "el texto «{valor}» no es un «{esperado}» válido")
@@ -896,9 +902,18 @@ impl MaquinaVirtual {
                         let chars: Vec<char> = s.chars().collect();
                         let (i, f) = (*inicio, *fin);
                         if i < 0 || f < 0 || i > f || f as usize > chars.len() {
-                            return Err(ErrorVm::TipoEsperado {
-                                esperado: "rango válido de subcadena",
-                                encontrado: "rango inválido",
+                            let indice = if i < 0 {
+                                i
+                            } else if f < 0 {
+                                f
+                            } else if i > f {
+                                i
+                            } else {
+                                f
+                            };
+                            return Err(ErrorVm::IndiceTextoFueraDeRango {
+                                indice,
+                                longitud: chars.len(),
                             });
                         }
                         Ok(Valor::Texto(
