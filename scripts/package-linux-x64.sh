@@ -20,4 +20,6 @@ Instalacion: ./install.sh [PREFIX]
 Binarios: bin/basilisco, bin/bsk
 EOF
 tar -C dist -czf "${DIST}.tar.gz" "$(basename "$DIST")"
+sha256sum "${DIST}.tar.gz" > "${DIST}.tar.gz.sha256"
 echo "OK: ${DIST}.tar.gz"
+echo "SHA256: ${DIST}.tar.gz.sha256"

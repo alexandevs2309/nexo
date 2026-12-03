@@ -136,7 +136,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: basilisco-linux-x64
-          path: dist/basilisco-*-linux-*.tar.gz
+          path: |
+            dist/basilisco-*-linux-*.tar.gz
+            dist/basilisco-*-linux-*.tar.gz.sha256
 
   dist-multiplatform-build:
     name: Dist build ${{ matrix.os }} (${{ matrix.arch }})
@@ -176,6 +178,7 @@ jobs:
           chmod +x "$DIST/bin/"*
           cp scripts/install.sh "$DIST/install.sh"
           tar -C dist -czf "${DIST}.tar.gz" "$(basename "$DIST")"
+          sha256sum "${DIST}.tar.gz" > "${DIST}.tar.gz.sha256"
       - name: Empaquetar (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -186,6 +189,8 @@ jobs:
           Copy-Item prototipo/target/release/basilisco.exe "$dist/bin/basilisco.exe"
           Copy-Item prototipo/target/release/basilisco.exe "$dist/bin/bsk.exe"
           Compress-Archive -Path "$dist/*" -DestinationPath "$dist.zip" -Force
+          $hash = (Get-FileHash -Algorithm SHA256 "$dist.zip").Hash.ToLower()
+          "$hash  $([System.IO.Path]::GetFileName("$dist.zip"))" | Out-File -Encoding ascii "$dist.zip.sha256"
       - name: Smoke basico (Unix)
         if: runner.os != 'Windows'
         shell: bash

@@ -27,6 +27,7 @@
 - [ ] `cargo package --locked` — PASS
 - [ ] `cargo publish --dry-run --locked` — PASS
 - [ ] Smoke binario instalado (`basilisco --version`, `bsk --version`, caso mínimo).
+- [ ] Artefactos de distribución con `SHA256SUMS`/`.sha256` generados; verificar hash antes de publicar.
 
 ## 4. Validación por riesgo
 
