@@ -60,8 +60,8 @@
 
 | Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
 |---|---|---|---|---|---|
-| `json_parsear(texto)` | `texto -> valor` | valor JSON | aridad/tipo, JSON inválido (`AsignacionIncompatible` detalle) | C,T | `serde_json` |
-| `json_serializar(valor)` | `valor -> texto` | texto | aridad/tipo, no serializable | C,T | |
+| `json_parsear(texto)` | `texto -> valor` | valor JSON | aridad/tipo, `ErrorJson` E1058 | C,T | `serde_json` |
+| `json_serializar(valor)` | `valor -> texto` | texto | aridad/tipo, `ErrorJson` E1058 | C,T | |
 | `json_obtener(obj,clave)` | `objeto,texto -> valor|nulo` | valor o nulo | aridad/tipo | C,T | faltante => `Nulo` |
 
 ## 5. Numérico
@@ -112,7 +112,7 @@
 
 - ~~Completar `repetir`~~ — resuelto 2026-12-03 (handler TW añadido + test).
 - ~~Normalizar smell: `eliminar` usa `IndiceTextoFueraDeRango` para colecciones.~~ — resuelto 2026-12-03 (C4.2a: `IndiceFueraDeRango` E1057 en TW/VM/paridad).
-- Normalizar errores JSON (`AsignacionIncompatible` genérico) si se aprueba cambio controlado.
+- ~~Normalizar errores JSON~~ — resuelto 2026-12-03 (C4.2b: `ErrorJson` E1058 en TW/VM/paridad).
 - Añadir inventario de firmas exactas para funciones no inspeccionadas (entrada/salida consola, helpers varios).
 - C6.2/C6.3 y D siguen pendientes.
 

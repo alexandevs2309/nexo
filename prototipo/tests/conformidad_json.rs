@@ -322,12 +322,13 @@ fn json_parsear_cadena_vacia_es_error() {
 #[test]
 fn json_serializar_real_nan_es_error() {
     // 0.0 / 0.0 en BASILISCO es error antes de llegar a JSON; usamos otra vía:
-    // real que sea NaN via operación que lo produce
-    // Como BASILISCO detecta /0 como error, verificamos directamente
-    // que el mensaje de error mencione el tipo cuando se pasa un tipo no serializable
-    let err = ejecutar_err("json_serializar(abrir(\"/dev/null\", \"leer\"))");
+    // un handle de archivo es un tipo no serializable en JSON.
+    let _ = std::fs::create_dir_all("target/tmp-c4-json");
+    let err = ejecutar_err(
+        "json_serializar(abrir(\"target/tmp-c4-json/archivo.txt\", \"escribir\"))",
+    );
     assert!(
-        err.contains("archivo") || err.contains("serializable"),
+        err.contains("archivo") || err.contains("serializable") || err.contains("JSON"),
         "mensaje inesperado: {err}"
     );
 }

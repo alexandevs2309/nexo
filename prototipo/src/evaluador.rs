@@ -103,6 +103,8 @@ pub enum CausaError {
     IndiceTextoFueraDeRango { indice: i64, longitud: usize },
     /// Índice fuera de rango en colección (C4.2a).
     IndiceFueraDeRango { indice: i64, tamano: usize },
+    /// Error de parseo/serialización JSON (C4.2b).
+    ErrorJson { detalle: String },
     /// Conversión de texto a número fallida (ADR-0013 §3.7).
     ConversionTextoInvalida { valor: String, esperado: String },
     /// Separador vacío en `dividir` (ADR-0013 §3.7).
@@ -707,6 +709,7 @@ impl CausaError {
             CausaError::ArchivoYaCerrado => "E1025",
             CausaError::IndiceTextoFueraDeRango { .. } => "E1026",
             CausaError::IndiceFueraDeRango { .. } => "E1057",
+            CausaError::ErrorJson { .. } => "E1058",
             CausaError::ConversionTextoInvalida { .. } => "E1027",
             CausaError::SeparadorVacio => "E1028",
             CausaError::ModuloNoEncontrado { .. } => "E1030",
@@ -874,6 +877,7 @@ impl std::fmt::Display for CausaError {
                 f,
                 "índice {indice} fuera de rango (tamaño {tamano})"
             ),
+            CausaError::ErrorJson { detalle } => write!(f, "error de JSON: {detalle}"),
             CausaError::ConversionTextoInvalida { valor, esperado } => {
                 write!(f, "no se puede convertir \"{valor}\" a {esperado}")
             }
@@ -7353,9 +7357,8 @@ fn evaluar_builtin(
             };
             let jv: serde_json::Value = serde_json::from_str(&texto).map_err(|e| {
                 err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "JSON válido".to_string(),
-                        obtenido: format!("JSON inválido: {e}"),
+                    CausaError::ErrorJson {
+                        detalle: format!("JSON inválido: {e}"),
                     },
                     linea,
                     columna,
@@ -7378,9 +7381,8 @@ fn evaluar_builtin(
             }
             let jv = valor_a_json(&args[0]).map_err(|msg| {
                 err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "valor serializable en JSON".to_string(),
-                        obtenido: msg,
+                    CausaError::ErrorJson {
+                        detalle: format!("valor no serializable en JSON: {msg}"),
                     },
                     linea,
                     columna,
@@ -7388,9 +7390,8 @@ fn evaluar_builtin(
             })?;
             let s = serde_json::to_string(&jv).map_err(|e| {
                 err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "JSON serializable".to_string(),
-                        obtenido: e.to_string(),
+                    CausaError::ErrorJson {
+                        detalle: format!("no se pudo serializar JSON: {e}"),
                     },
                     linea,
                     columna,

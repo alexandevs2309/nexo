@@ -108,6 +108,7 @@ pub enum CategoriaError {
     TipoEsperado,
     IndiceFueraDeRango,
     CampoInexistente,
+    ErrorJson,
     ConversionInvalido,
     // Fase 08 nominal
     TipoNominalDesconocido,
@@ -461,6 +462,10 @@ pub fn normalizar_error_tw(e: &ErrorEjecucion) -> ErrorNormalizado {
             datos.insert("indice".into(), indice.to_string());
             datos.insert("tamano".into(), tamano.to_string());
             (CategoriaError::IndiceFueraDeRango, None)
+        }
+        CausaError::ErrorJson { detalle } => {
+            datos.insert("detalle".into(), detalle.clone());
+            (CategoriaError::ErrorJson, Some("E1058".into()))
         }
         CausaError::ConversionTextoInvalida { valor, esperado } => {
             datos.insert("valor".into(), valor.clone());
@@ -1041,6 +1046,10 @@ pub fn normalizar_error_vm(e: &ErrorVm) -> ErrorNormalizado {
             datos.insert("url".into(), url.clone());
             datos.insert("detalle".into(), detalle.clone());
             (CategoriaError::ErrorDeRed, Some("E1039".into()))
+        }
+        ErrorVm::ErrorJson { detalle } => {
+            datos.insert("detalle".into(), detalle.clone());
+            (CategoriaError::ErrorJson, Some("E1058".into()))
         }
         ErrorVm::TareaInexistente { id } => {
             datos.insert("detalle".into(), format!("tarea inexistente: {id}"));

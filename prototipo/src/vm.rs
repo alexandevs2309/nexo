@@ -91,6 +91,8 @@ pub enum ErrorVm {
     FfiInvalido(crate::ffi::CausaFfi),
     /// Error de red/HTTP (D2-A).
     ErrorDeRed { url: String, detalle: String },
+    /// Error de parseo/serialización JSON (C4.2b).
+    ErrorJson { detalle: String },
     /// Tarea inexistente (D2-A).
     TareaInexistente { id: usize },
     /// Tarea ya esperada (D2-A).
@@ -178,6 +180,7 @@ impl std::fmt::Display for ErrorVm {
             ),
             ErrorVm::FfiInvalido(causa) => write!(f, "{causa}"),
             ErrorVm::ErrorDeRed { url, detalle } => write!(f, "error de red en '{url}': {detalle}"),
+            ErrorVm::ErrorJson { detalle } => write!(f, "error de JSON: {detalle}"),
             ErrorVm::TareaInexistente { id } => write!(f, "tarea inexistente: {id}"),
             ErrorVm::TareaYaEsperada { id } => write!(f, "tarea ya esperada: {id}"),
             ErrorVm::TareaFallida { id, detalle } => write!(f, "tarea falló: {id}: {detalle}"),
@@ -787,27 +790,24 @@ impl MaquinaVirtual {
                         });
                     }
                 };
-                let jv: serde_json::Value =
-                    serde_json::from_str(&texto).map_err(|_| ErrorVm::TipoEsperado {
-                        esperado: "JSON válido",
-                        encontrado: "JSON inválido",
-                    })?;
+                let jv: serde_json::Value = serde_json::from_str(&texto).map_err(|e| {
+                    ErrorVm::ErrorJson {
+                        detalle: format!("JSON inválido: {e}"),
+                    }
+                })?;
                 Ok(json_a_valor(jv))
             }),
         );
         self.registrar_nativo(
             "json_serializar",
             std::sync::Arc::new(|args: &[Valor]| {
-                let jv =
-                    valor_a_json(&args.first().cloned().unwrap_or(Valor::Nulo)).map_err(|_| {
-                        ErrorVm::TipoEsperado {
-                            esperado: "valor serializable en JSON",
-                            encontrado: "otro",
-                        }
-                    })?;
-                let s = serde_json::to_string(&jv).map_err(|_| ErrorVm::TipoEsperado {
-                    esperado: "JSON serializable",
-                    encontrado: "otro",
+                let jv = valor_a_json(&args.first().cloned().unwrap_or(Valor::Nulo)).map_err(|e| {
+                    ErrorVm::ErrorJson {
+                        detalle: format!("valor no serializable en JSON: {e}"),
+                    }
+                })?;
+                let s = serde_json::to_string(&jv).map_err(|e| ErrorVm::ErrorJson {
+                    detalle: format!("no se pudo serializar JSON: {e}"),
                 })?;
                 Ok(Valor::Texto(s))
             }),
