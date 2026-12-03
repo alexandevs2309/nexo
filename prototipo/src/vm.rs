@@ -727,25 +727,28 @@ impl MaquinaVirtual {
             std::sync::Arc::new(|args: &[Valor]| match args.first() {
                 Some(Valor::Texto(s)) => Ok(Valor::Logico(s.is_empty())),
                 Some(Valor::Arreglo(e)) | Some(Valor::Lista(e)) => Ok(Valor::Logico(e.is_empty())),
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "texto, arreglo o lista",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "texto, arreglo o lista".to_string(),
+                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
             }),
         );
         self.registrar_nativo(
             "contiene",
             std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
+                (Some(Valor::Arreglo(v)) | Some(Valor::Lista(v)), Some(buscado)) => {
+                    Ok(Valor::Logico(v.iter().any(|x| x == buscado)))
+                }
                 (Some(Valor::Texto(s)), Some(Valor::Texto(sub))) => {
                     Ok(Valor::Logico(s.contains(sub.as_str())))
                 }
-                (Some(Valor::Texto(_)), _) => Err(ErrorVm::TipoEsperado {
-                    esperado: "texto",
-                    encontrado: "otro",
+                (Some(Valor::Texto(_)), otro) => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "texto",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "arreglo, lista o texto".to_string(),
+                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
             }),
         );
@@ -1001,18 +1004,22 @@ impl MaquinaVirtual {
                         match item {
                             Valor::Texto(s) => partes.push(s.clone()),
                             otro => {
-                                return Err(ErrorVm::TipoEsperado {
-                                    esperado: "texto",
-                                    encontrado: otro.nombre_tipo(),
+                                return Err(ErrorVm::AsignacionIncompatible {
+                                    esperado: "texto".to_string(),
+                                    obtenido: otro.nombre_tipo().to_string(),
                                 });
                             }
                         }
                     }
                     Ok(Valor::Texto(partes.join(sep)))
                 }
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "lista<texto>, texto",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "lista<texto>, texto".to_string(),
+                    obtenido: format!(
+                        "{}, {}",
+                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
+                    ),
                 }),
             }),
         );
@@ -1033,9 +1040,9 @@ impl MaquinaVirtual {
                         Valor::Decimal(x) => *x as f64 / crate::valor::FACTOR_ESCALA as f64,
                         Valor::Real(x) => *x,
                         _ => {
-                            return Err(ErrorVm::TipoEsperado {
-                                esperado: "número",
-                                encontrado: "otro",
+                            return Err(ErrorVm::AsignacionIncompatible {
+                                esperado: "número".to_string(),
+                                obtenido: e.nombre_tipo().to_string(),
                             });
                         }
                     };
@@ -1044,17 +1051,18 @@ impl MaquinaVirtual {
                         Valor::Decimal(x) => *x as f64 / crate::valor::FACTOR_ESCALA as f64,
                         Valor::Real(x) => *x,
                         _ => {
-                            return Err(ErrorVm::TipoEsperado {
-                                esperado: "número",
-                                encontrado: "otro",
+                            return Err(ErrorVm::AsignacionIncompatible {
+                                esperado: "número".to_string(),
+                                obtenido: e.nombre_tipo().to_string(),
                             });
                         }
                     };
                     Ok(Valor::Real(base.powf(exp)))
                 }
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "número, número",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::FirmaInvalida {
+                    funcion: "potencia".to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
                 }),
             }),
         );
@@ -1065,10 +1073,10 @@ impl MaquinaVirtual {
                     Some(Valor::Entero(x)) => *x as f64,
                     Some(Valor::Decimal(x)) => *x as f64 / crate::valor::FACTOR_ESCALA as f64,
                     Some(Valor::Real(x)) => *x,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "número",
-                            encontrado: "otro",
+                    otro => {
+                        return Err(ErrorVm::AsignacionIncompatible {
+                            esperado: "número".to_string(),
+                            obtenido: otro.map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                         });
                     }
                 };
@@ -1210,9 +1218,9 @@ impl MaquinaVirtual {
                     c.reverse();
                     Ok(Valor::Texto(c.into_iter().collect()))
                 }
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "arreglo, lista o texto",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "arreglo, lista o texto".to_string(),
+                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
             }),
         );
@@ -1234,9 +1242,9 @@ impl MaquinaVirtual {
                     c.sort();
                     Ok(Valor::Texto(c.into_iter().collect()))
                 }
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "arreglo, lista o texto",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "arreglo, lista o texto".to_string(),
+                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
             }),
         );
@@ -1330,9 +1338,9 @@ impl MaquinaVirtual {
                     n.push(args.get(1).cloned().unwrap_or(Valor::Nulo));
                     Ok(Valor::Lista(n))
                 }
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "arreglo o lista",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "arreglo o lista".to_string(),
+                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
             }),
         );
@@ -1770,9 +1778,13 @@ impl MaquinaVirtual {
                         tamano: v.len(),
                     }),
                 },
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "arreglo o lista con índice entero no negativo",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "arreglo o lista, entero no negativo".to_string(),
+                    obtenido: format!(
+                        "{}, {}",
+                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
+                    ),
                 }),
             }),
         );
