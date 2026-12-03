@@ -77,3 +77,11 @@ fn subcadena_fuera_de_rango_es_error() {
     let r = ejecutar("subcadena(\"hola\", 0, 10)");
     assert!(r.is_err());
 }
+
+#[test]
+fn repetir_texto() {
+    let v = ejecutar("repetir(\"ab\", 3)").unwrap().unwrap();
+    assert_eq!(v, Valor::Texto("ababab".into()));
+    let v = ejecutar("repetir(\"x\", 0)").unwrap().unwrap();
+    assert_eq!(v, Valor::Texto("".into()));
+}

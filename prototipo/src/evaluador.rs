@@ -5255,6 +5255,46 @@ fn evaluar_builtin(
         "mayusculas" => unario_texto(args, nombre, linea, columna, |t| t.to_uppercase()),
         "minusculas" => unario_texto(args, nombre, linea, columna, |t| t.to_lowercase()),
         "recortar" => unario_texto(args, nombre, linea, columna, |t| t.trim().to_string()),
+        "repetir" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Texto(s), Valor::Entero(n)) => {
+                    if *n < 0 {
+                        return Err(err_builtin(
+                            CausaError::AsignacionIncompatible {
+                                esperado: "entero no negativo".to_string(),
+                                obtenido: "entero negativo".to_string(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                    Ok(Valor::Texto(s.repeat(*n as usize)))
+                }
+                _ => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto, entero".to_string(),
+                        obtenido: format!(
+                            "{}, {}",
+                            args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                            args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
+                        ),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
         "reemplazar" => {
             if args.len() != 3 {
                 return Err(err_builtin(

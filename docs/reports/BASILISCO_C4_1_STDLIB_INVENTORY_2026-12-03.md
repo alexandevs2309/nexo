@@ -39,7 +39,7 @@
 | `map(c,fn)` | `arreglo|lista,funcion -> mismo` | misma familia | aridad/tipo, error callback | C,T,P | |
 | `filtrar(c,fn)` | `arreglo|lista,funcion -> mismo` | misma familia | aridad/tipo, callback debe devolver lógico | C,T,P | |
 | `reducir(c,fn,acc)` | `arreglo|lista,funcion,valor -> valor` | acumulador | aridad/tipo | C,T,P | |
-| `repetir` | reservado en nombres | — | — | OBS | Handler no localizado en `evaluar_builtin`; verificar VM/impl |
+| `repetir` | `texto,entero -> texto` | texto | aridad/tipo, entero negativo | C,T | TW+VM; n>=0 |
 
 ## 3. Archivos / I/O
 
@@ -110,7 +110,7 @@
 
 ## 10. Brechas / siguiente C4
 
-- Completar `repetir` (reservado; handler no localizado en evaluador).
+- ~~Completar `repetir`~~ — resuelto 2026-12-03 (handler TW añadido + test).
 - Normalizar smell: `eliminar` usa `IndiceTextoFueraDeRango` para colecciones.
 - Normalizar errores JSON (`AsignacionIncompatible` genérico) si se aprueba cambio controlado.
 - Añadir inventario de firmas exactas para funciones no inspeccionadas (entrada/salida consola, helpers varios).
