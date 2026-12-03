@@ -729,11 +729,17 @@ pub fn normalizar_error_tw(e: &ErrorEjecucion) -> ErrorNormalizado {
         }
         CausaError::TareaInexistente { id } => {
             datos.insert("detalle".into(), format!("tarea inexistente: {id}"));
-            (CategoriaError::NoSoportado, Some("tarea_inexistente".into()))
+            (
+                CategoriaError::NoSoportado,
+                Some("tarea_inexistente".into()),
+            )
         }
         CausaError::TareaYaEsperada { id } => {
             datos.insert("detalle".into(), format!("tarea ya esperada: {id}"));
-            (CategoriaError::NoSoportado, Some("tarea_ya_esperada".into()))
+            (
+                CategoriaError::NoSoportado,
+                Some("tarea_ya_esperada".into()),
+            )
         }
         CausaError::TareaFallida { .. } => {
             datos.insert("detalle".into(), "tarea falló".to_string());
@@ -751,7 +757,10 @@ pub fn normalizar_error_tw(e: &ErrorEjecucion) -> ErrorNormalizado {
         }
         CausaError::CanalInexistente { id } => {
             datos.insert("detalle".into(), format!("canal inexistente: {id}"));
-            (CategoriaError::NoSoportado, Some("canal_inexistente".into()))
+            (
+                CategoriaError::NoSoportado,
+                Some("canal_inexistente".into()),
+            )
         }
         CausaError::CanalCerrado { id } => {
             datos.insert("detalle".into(), format!("canal cerrado: {id}"));
@@ -759,7 +768,10 @@ pub fn normalizar_error_tw(e: &ErrorEjecucion) -> ErrorNormalizado {
         }
         CausaError::CanalCerradoVacio { id } => {
             datos.insert("detalle".into(), format!("canal cerrado y vacío: {id}"));
-            (CategoriaError::NoSoportado, Some("canal_cerrado_vacio".into()))
+            (
+                CategoriaError::NoSoportado,
+                Some("canal_cerrado_vacio".into()),
+            )
         }
         CausaError::NoSoportado { mensaje } => {
             let sub = subcausa_concurrencia_nosoportado(mensaje);
@@ -1051,13 +1063,20 @@ pub fn normalizar_error_vm(e: &ErrorVm) -> ErrorNormalizado {
             datos.insert("detalle".into(), detalle.clone());
             (CategoriaError::ErrorJson, Some("E1058".into()))
         }
+        ErrorVm::SeparadorVacio => (CategoriaError::SeparadorVacio, None),
         ErrorVm::TareaInexistente { id } => {
             datos.insert("detalle".into(), format!("tarea inexistente: {id}"));
-            (CategoriaError::NoSoportado, Some("tarea_inexistente".into()))
+            (
+                CategoriaError::NoSoportado,
+                Some("tarea_inexistente".into()),
+            )
         }
         ErrorVm::TareaYaEsperada { id } => {
             datos.insert("detalle".into(), format!("tarea ya esperada: {id}"));
-            (CategoriaError::NoSoportado, Some("tarea_ya_esperada".into()))
+            (
+                CategoriaError::NoSoportado,
+                Some("tarea_ya_esperada".into()),
+            )
         }
         ErrorVm::TareaFallida { .. } => {
             datos.insert("detalle".into(), "tarea falló".to_string());
@@ -1075,7 +1094,10 @@ pub fn normalizar_error_vm(e: &ErrorVm) -> ErrorNormalizado {
         }
         ErrorVm::CanalInexistente { id } => {
             datos.insert("detalle".into(), format!("canal inexistente: {id}"));
-            (CategoriaError::NoSoportado, Some("canal_inexistente".into()))
+            (
+                CategoriaError::NoSoportado,
+                Some("canal_inexistente".into()),
+            )
         }
         ErrorVm::CanalCerrado { id } => {
             datos.insert("detalle".into(), format!("canal cerrado: {id}"));
@@ -1083,7 +1105,10 @@ pub fn normalizar_error_vm(e: &ErrorVm) -> ErrorNormalizado {
         }
         ErrorVm::CanalCerradoVacio { id } => {
             datos.insert("detalle".into(), format!("canal cerrado y vacío: {id}"));
-            (CategoriaError::NoSoportado, Some("canal_cerrado_vacio".into()))
+            (
+                CategoriaError::NoSoportado,
+                Some("canal_cerrado_vacio".into()),
+            )
         }
         ErrorVm::NoSoportado(m) => {
             if m.contains("BAS-7126") {

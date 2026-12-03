@@ -93,6 +93,8 @@ pub enum ErrorVm {
     ErrorDeRed { url: String, detalle: String },
     /// Error de parseo/serialización JSON (C4.2b).
     ErrorJson { detalle: String },
+    /// Separador vacío en dividir (paridad TW E1028).
+    SeparadorVacio,
     /// Tarea inexistente (D2-A).
     TareaInexistente { id: usize },
     /// Tarea ya esperada (D2-A).
@@ -181,6 +183,7 @@ impl std::fmt::Display for ErrorVm {
             ErrorVm::FfiInvalido(causa) => write!(f, "{causa}"),
             ErrorVm::ErrorDeRed { url, detalle } => write!(f, "error de red en '{url}': {detalle}"),
             ErrorVm::ErrorJson { detalle } => write!(f, "error de JSON: {detalle}"),
+            ErrorVm::SeparadorVacio => write!(f, "el separador no puede ser vacío"),
             ErrorVm::TareaInexistente { id } => write!(f, "tarea inexistente: {id}"),
             ErrorVm::TareaYaEsperada { id } => write!(f, "tarea ya esperada: {id}"),
             ErrorVm::TareaFallida { id, detalle } => write!(f, "tarea falló: {id}: {detalle}"),
@@ -380,7 +383,10 @@ impl MaquinaVirtual {
 
     /// Devuelve la traza capturada hasta ahora.
     pub fn traza(&self) -> Vec<String> {
-        self.traza_salida.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.traza_salida
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Registra una función nativa (FFI / integrada) bajo `nombre`.
@@ -422,7 +428,10 @@ impl MaquinaVirtual {
             "mostrar",
             std::sync::Arc::new(move |args: &[Valor]| {
                 let texto = args.first().map(|v| v.to_string()).unwrap_or_default();
-                salida.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{texto}\n"));
+                salida
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(format!("{texto}\n"));
                 println!("{texto}");
                 Ok(Valor::Nulo)
             }),
@@ -432,7 +441,10 @@ impl MaquinaVirtual {
             "mostrar_sin_salto",
             std::sync::Arc::new(move |args: &[Valor]| {
                 let texto = args.first().map(|v| v.to_string()).unwrap_or_default();
-                salida.lock().unwrap_or_else(|e| e.into_inner()).push(texto.clone());
+                salida
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(texto.clone());
                 print!("{texto}");
                 Ok(Valor::Nulo)
             }),
@@ -790,22 +802,22 @@ impl MaquinaVirtual {
                         });
                     }
                 };
-                let jv: serde_json::Value = serde_json::from_str(&texto).map_err(|e| {
-                    ErrorVm::ErrorJson {
+                let jv: serde_json::Value =
+                    serde_json::from_str(&texto).map_err(|e| ErrorVm::ErrorJson {
                         detalle: format!("JSON inválido: {e}"),
-                    }
-                })?;
+                    })?;
                 Ok(json_a_valor(jv))
             }),
         );
         self.registrar_nativo(
             "json_serializar",
             std::sync::Arc::new(|args: &[Valor]| {
-                let jv = valor_a_json(&args.first().cloned().unwrap_or(Valor::Nulo)).map_err(|e| {
-                    ErrorVm::ErrorJson {
-                        detalle: format!("valor no serializable en JSON: {e}"),
-                    }
-                })?;
+                let jv =
+                    valor_a_json(&args.first().cloned().unwrap_or(Valor::Nulo)).map_err(|e| {
+                        ErrorVm::ErrorJson {
+                            detalle: format!("valor no serializable en JSON: {e}"),
+                        }
+                    })?;
                 let s = serde_json::to_string(&jv).map_err(|e| ErrorVm::ErrorJson {
                     detalle: format!("no se pudo serializar JSON: {e}"),
                 })?;
@@ -927,10 +939,7 @@ impl MaquinaVirtual {
             std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
                 (Some(Valor::Texto(s)), Some(Valor::Texto(sep))) => {
                     if sep.is_empty() {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "separador no vacío",
-                            encontrado: "texto vacío",
-                        });
+                        return Err(ErrorVm::SeparadorVacio);
                     }
                     let partes: Vec<Valor> =
                         s.split(sep).map(|p| Valor::Texto(p.to_string())).collect();
@@ -1726,7 +1735,10 @@ impl MaquinaVirtual {
 
     /// Salida capturada de mostrar/mostrar_sin_salto.
     pub fn salida(&self) -> Vec<String> {
-        self.salida.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.salida
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Cantidad de globals del programa actual.
@@ -1918,14 +1930,17 @@ impl MaquinaVirtual {
         };
         let es_init = funcion.nombre == "__init";
         if self.traza && !es_init {
-            self.traza_salida.lock().unwrap_or_else(|e| e.into_inner()).push(format!(
-                "→ {}({})",
-                funcion.nombre,
-                args.iter()
-                    .map(|v| format!("{}", v))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
+            self.traza_salida
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(format!(
+                    "→ {}({})",
+                    funcion.nombre,
+                    args.iter()
+                        .map(|v| format!("{}", v))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
         }
         let r = self.correr_funcion(&funcion, args);
         self.profundidad -= 1;
