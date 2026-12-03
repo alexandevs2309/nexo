@@ -70,10 +70,14 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.94.0"
+          components: rustfmt
       - name: Registrar toolchain
         run: |
           rustc -Vv
           cargo -V
+      - name: Comprobar formato
+        run: cargo fmt --check
+        working-directory: prototipo
       - name: Cargo check
         run: cargo check --all-targets
         working-directory: prototipo

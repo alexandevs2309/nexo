@@ -282,3 +282,69 @@ fn self_update_lock_existente_bloquea() {
     assert_eq!(fs::read(&dest).unwrap(), b"viejo");
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn self_update_rechaza_manifest_inalcanzable_localhost() {
+    let dir = temp_dir("unreachable");
+    let (_sk, pk_hex) = make_keypair();
+    let out = ejecutar(
+        env!("CARGO_BIN_EXE_bsk"),
+        &["self-update"],
+        &[
+            ("BSK_UPDATE_MANIFEST", "http://127.0.0.1:9/manifest.json"),
+            ("BSK_UPDATE_PUBLIC_KEY", &pk_hex),
+        ],
+    );
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("manifiesto") || err.contains("obtener") || err.contains("error"),
+        "stderr inesperado: {err}"
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn self_update_rechaza_destino_sin_permisos() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp_dir("noperm");
+    let (sk, pk_hex) = make_keypair();
+    let artifact = dir.join("artifact.bin");
+    let bytes = b"nuevo".to_vec();
+    fs::write(&artifact, &bytes).unwrap();
+    let sha = sha256_hex(&bytes);
+    let url = format!("file://{}", artifact.display());
+    let sig = sign_manifest(&sk, "99.0.0", &url, &sha);
+    let manifest = write_manifest(&dir, "99.0.0", &url, &sha, &sig);
+    let readonly = dir.join("readonly");
+    fs::create_dir_all(&readonly).unwrap();
+    fs::set_permissions(&readonly, fs::Permissions::from_mode(0o555)).unwrap();
+    let dest = readonly.join("bsk-dest");
+
+    let out = ejecutar(
+        env!("CARGO_BIN_EXE_bsk"),
+        &["self-update"],
+        &[
+            (
+                "BSK_UPDATE_MANIFEST",
+                &format!("file://{}", manifest.display()),
+            ),
+            ("BSK_UPDATE_PUBLIC_KEY", &pk_hex),
+            ("BSK_SELF_UPDATE_DEST", dest.to_str().unwrap()),
+        ],
+    );
+    // Restaurar permisos para limpieza
+    fs::set_permissions(&readonly, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("destino")
+            || err.contains("lock")
+            || err.contains("directorio")
+            || err.contains("Permission")
+            || err.contains("permiso"),
+        "stderr inesperado: {err}"
+    );
+    let _ = fs::remove_dir_all(dir);
+}
