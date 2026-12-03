@@ -457,6 +457,11 @@ pub fn normalizar_error_tw(e: &ErrorEjecucion) -> ErrorNormalizado {
             datos.insert("longitud".into(), longitud.to_string());
             (CategoriaError::IndiceTextoFueraDeRango, None)
         }
+        CausaError::IndiceFueraDeRango { indice, tamano } => {
+            datos.insert("indice".into(), indice.to_string());
+            datos.insert("tamano".into(), tamano.to_string());
+            (CategoriaError::IndiceFueraDeRango, None)
+        }
         CausaError::ConversionTextoInvalida { valor, esperado } => {
             datos.insert("valor".into(), valor.clone());
             datos.insert("esperado".into(), esperado.clone());

@@ -34,7 +34,7 @@
 | Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
 |---|---|---|---|---|---|
 | `agregar(c,v)` | `arreglo|lista,valor -> mismo` | copia con elemento | aridad/tipo | C,T | No muta original |
-| `eliminar(c,idx)` | `arreglo|lista,entero -> mismo` | copia sin idx | aridad/tipo, índice fuera de rango | C,T | usa `IndiceTextoFueraDeRango` (smell nombre) |
+| `eliminar(c,idx)` | `arreglo|lista,entero -> mismo` | copia sin idx | aridad/tipo, `IndiceFueraDeRango` E1057 | C,T | C4.2a normalizado |
 | `invertir/ordenar` | ver Texto | copia | tipo/no ordenable | C,T | |
 | `map(c,fn)` | `arreglo|lista,funcion -> mismo` | misma familia | aridad/tipo, error callback | C,T,P | |
 | `filtrar(c,fn)` | `arreglo|lista,funcion -> mismo` | misma familia | aridad/tipo, callback debe devolver lógico | C,T,P | |
@@ -111,7 +111,7 @@
 ## 10. Brechas / siguiente C4
 
 - ~~Completar `repetir`~~ — resuelto 2026-12-03 (handler TW añadido + test).
-- Normalizar smell: `eliminar` usa `IndiceTextoFueraDeRango` para colecciones.
+- ~~Normalizar smell: `eliminar` usa `IndiceTextoFueraDeRango` para colecciones.~~ — resuelto 2026-12-03 (C4.2a: `IndiceFueraDeRango` E1057 en TW/VM/paridad).
 - Normalizar errores JSON (`AsignacionIncompatible` genérico) si se aprueba cambio controlado.
 - Añadir inventario de firmas exactas para funciones no inspeccionadas (entrada/salida consola, helpers varios).
 - C6.2/C6.3 y D siguen pendientes.

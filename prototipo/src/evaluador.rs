@@ -101,6 +101,8 @@ pub enum CausaError {
     ArchivoYaCerrado,
     /// Índice de texto fuera de rango (ADR-0013 §3.7).
     IndiceTextoFueraDeRango { indice: i64, longitud: usize },
+    /// Índice fuera de rango en colección (C4.2a).
+    IndiceFueraDeRango { indice: i64, tamano: usize },
     /// Conversión de texto a número fallida (ADR-0013 §3.7).
     ConversionTextoInvalida { valor: String, esperado: String },
     /// Separador vacío en `dividir` (ADR-0013 §3.7).
@@ -704,6 +706,7 @@ impl CausaError {
             CausaError::ErrorDeArchivo { .. } => "E1024",
             CausaError::ArchivoYaCerrado => "E1025",
             CausaError::IndiceTextoFueraDeRango { .. } => "E1026",
+            CausaError::IndiceFueraDeRango { .. } => "E1057",
             CausaError::ConversionTextoInvalida { .. } => "E1027",
             CausaError::SeparadorVacio => "E1028",
             CausaError::ModuloNoEncontrado { .. } => "E1030",
@@ -866,6 +869,10 @@ impl std::fmt::Display for CausaError {
             CausaError::IndiceTextoFueraDeRango { indice, longitud } => write!(
                 f,
                 "índice de texto {indice} fuera de rango (longitud {longitud})"
+            ),
+            CausaError::IndiceFueraDeRango { indice, tamano } => write!(
+                f,
+                "índice {indice} fuera de rango (tamaño {tamano})"
             ),
             CausaError::ConversionTextoInvalida { valor, esperado } => {
                 write!(f, "no se puede convertir \"{valor}\" a {esperado}")
@@ -6458,9 +6465,9 @@ fn evaluar_builtin(
                 Valor::Arreglo(v) => {
                     if idx >= v.len() {
                         return Err(err_builtin(
-                            CausaError::IndiceTextoFueraDeRango {
+                            CausaError::IndiceFueraDeRango {
                                 indice: idx as i64,
-                                longitud: v.len(),
+                                tamano: v.len(),
                             },
                             linea,
                             columna,
@@ -6473,9 +6480,9 @@ fn evaluar_builtin(
                 Valor::Lista(v) => {
                     if idx >= v.len() {
                         return Err(err_builtin(
-                            CausaError::IndiceTextoFueraDeRango {
+                            CausaError::IndiceFueraDeRango {
                                 indice: idx as i64,
-                                longitud: v.len(),
+                                tamano: v.len(),
                             },
                             linea,
                             columna,
