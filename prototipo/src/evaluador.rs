@@ -5309,9 +5309,10 @@ fn evaluar_builtin(
             }
             match &args[0] {
                 Valor::Texto(t) => Ok(Valor::Logico(t.is_empty())),
+                Valor::Arreglo(e) | Valor::Lista(e) => Ok(Valor::Logico(e.is_empty())),
                 otro => Err(err_builtin(
                     CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
+                        esperado: "texto, arreglo o lista".to_string(),
                         obtenido: otro.nombre_tipo().to_string(),
                     },
                     linea,

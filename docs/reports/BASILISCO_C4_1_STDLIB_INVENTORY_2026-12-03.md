@@ -16,7 +16,7 @@
 | `contiene(x,y)` | `texto,texto -> logico`; `arreglo|lista,valor -> logico` | lógico | aridad/tipo | C,T | |
 | `empieza_con(t,sub)` | `texto,texto -> logico` | lógico | aridad/tipo | C,T | |
 | `termina_con(t,sub)` | `texto,texto -> logico` | lógico | aridad/tipo | C,T | |
-| `es_vacio(t)` | `texto -> logico` | lógico | aridad/tipo | C,T | Solo texto (handler inspeccionado) |
+| `es_vacio(x)` | `texto|arreglo|lista -> logico` | lógico | aridad/tipo | C,T,P | Alineado TW↔VM (2026-12-03); docs/stdlib ya lo documentaba para colecciones |
 | `mayusculas/minusculas(t)` | `texto -> texto` | texto | aridad/tipo | C,T | Unicode |
 | `recortar(t)` | `texto -> texto` | texto | aridad/tipo | C,T | `trim()` |
 | `reemplazar(t,buscar,nuevo)` | `texto,texto,texto -> texto` | texto | aridad/tipo | C,T | replace global |

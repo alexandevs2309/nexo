@@ -379,6 +379,14 @@ fn diff_mayusculas_minusculas() {
 #[test]
 fn diff_es_vacio() {
     assert_parity("funcion main() -> logico { retornar es_vacio(\"\") y no es_vacio(\"a\") }");
+    assert_parity("funcion main() -> logico { var l: lista<entero> = []\nretornar es_vacio(l) }");
+    assert_parity(
+        "funcion main() -> logico { var l: lista<entero> = [1, 2]\nretornar no es_vacio(l) }",
+    );
+    assert_parity(
+        "funcion main() -> logico { var a: arreglo<entero, 2> = [1, 2]\nretornar no es_vacio(a) }",
+    );
+    assert_parity("funcion main() { es_vacio(1) }");
 }
 
 #[test]
