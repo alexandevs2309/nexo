@@ -232,6 +232,13 @@ fn diff_texto_interpolacion_y_longitud() {
 }
 
 #[test]
+fn diff_longitud_aridad_y_tipo() {
+    assert_parity("funcion main() { longitud() }");
+    assert_parity("funcion main() { longitud(\"a\", \"b\") }");
+    assert_parity("funcion main() { longitud(1) }");
+}
+
+#[test]
 fn diff_arreglo_anidado_indice() {
     assert_parity(
         "funcion main() -> entero {\n  sea xs = [10, 20, 30]\n  sea i = 1\n  retornar xs[i] + xs[0]\n}",

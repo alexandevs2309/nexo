@@ -642,21 +642,23 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "longitud",
             std::sync::Arc::new(|args: &[Valor]| {
-                let n = match args.first() {
-                    Some(Valor::Texto(s)) => s.chars().count() as i64,
-                    Some(Valor::Arreglo(e)) | Some(Valor::Lista(e)) => e.len() as i64,
-                    Some(Valor::Objeto(m)) => m.len() as i64,
-                    Some(_) => {
+                if args.len() != 1 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "longitud".to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    });
+                }
+                let n = match &args[0] {
+                    Valor::Texto(s) => s.chars().count() as i64,
+                    Valor::Arreglo(e) | Valor::Lista(e) => e.len() as i64,
+                    Valor::Objeto(m) => m.len() as i64,
+                    otro => {
                         return Err(ErrorVm::AsignacionIncompatible {
                             esperado: "texto, lista, arreglo u objeto".to_string(),
-                            obtenido: args
-                                .first()
-                                .map(|v| v.nombre_tipo())
-                                .unwrap_or("nada")
-                                .to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
                         });
                     }
-                    None => 0,
                 };
                 Ok(Valor::Entero(n))
             }),
