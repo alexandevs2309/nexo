@@ -1073,21 +1073,58 @@ fn doctor() -> ExitCode {
     let rustc = std::process::Command::new("rustc")
         .arg("--version")
         .output();
-    match rustc {
+    let rustc_ok = match rustc {
         Ok(o) if o.status.success() => {
-            println!("  rustc: {}", String::from_utf8_lossy(&o.stdout).trim())
+            println!("  rustc: {}", String::from_utf8_lossy(&o.stdout).trim());
+            true
         }
-        _ => println!(
-            "  rustc: no disponible (solo requerido para desarrollo interno/backend nativo)"
-        ),
+        _ => {
+            println!("  rustc: no disponible (requerido para backend nativo/compilación interna)");
+            println!("    -> instalar: https://rustup.rs");
+            false
+        }
+    };
+    if rustc_ok {
+        let wasm_target = std::process::Command::new("rustup")
+            .args(["target", "list", "--installed"])
+            .output();
+        match wasm_target {
+            Ok(o) if o.status.success() => {
+                let installed = String::from_utf8_lossy(&o.stdout);
+                if installed.lines().any(|l| l.trim() == "wasm32-unknown-unknown") {
+                    println!("  wasm32-unknown-unknown: instalado");
+                } else {
+                    println!("  wasm32-unknown-unknown: no instalado (requerido para backend WASM)");
+                    println!("    -> instalar: rustup target add wasm32-unknown-unknown");
+                }
+            }
+            _ => println!("  wasm32-unknown-unknown: no verificado (rustup no disponible)"),
+        }
+    }
+    let cc = std::process::Command::new("cc").arg("--version").output();
+    match cc {
+        Ok(o) if o.status.success() => {
+            let first = String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            println!("  cc: {}", first);
+        }
+        _ => {
+            println!("  cc: no disponible (requerido para FFI/pruebas C ABI)");
+            println!("    -> instalar: build-essential / Xcode CLT / equivalente");
+        }
     }
     let node = std::process::Command::new("node").arg("--version").output();
     match node {
         Ok(o) if o.status.success() => {
-            println!("  node: {}", String::from_utf8_lossy(&o.stdout).trim())
+            println!("  node: {}", String::from_utf8_lossy(&o.stdout).trim());
         }
         _ => {
-            println!("  node: no disponible (requerido para backend WASM/diferencial multibackend)")
+            println!("  node: no disponible (requerido para backend WASM/diferencial multibackend)");
+            println!("    -> instalar: https://nodejs.org");
         }
     }
     println!("  estado: OK (diagnóstico informativo; no modifica archivos)");
