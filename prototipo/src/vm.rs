@@ -647,9 +647,9 @@ impl MaquinaVirtual {
                     Some(Valor::Arreglo(e)) | Some(Valor::Lista(e)) => e.len() as i64,
                     Some(Valor::Objeto(m)) => m.len() as i64,
                     Some(_) => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto, arreglo, lista u objeto",
-                            encontrado: "otro",
+                        return Err(ErrorVm::AsignacionIncompatible {
+                            esperado: "texto, lista, arreglo u objeto".to_string(),
+                            obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                         });
                     }
                     None => 0,
@@ -666,9 +666,9 @@ impl MaquinaVirtual {
                     let abs = if *m < 0 { -m } else { *m };
                     Ok(Valor::Decimal(abs))
                 }
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "entero, decimal o real",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "número".to_string(),
+                    obtenido: args.first().map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
                 }),
             }),
         );
@@ -677,9 +677,13 @@ impl MaquinaVirtual {
             std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
                 (Some(Valor::Entero(a)), Some(Valor::Entero(b))) => Ok(Valor::Entero((*a).min(*b))),
                 (Some(Valor::Real(a)), Some(Valor::Real(b))) => Ok(Valor::Real(a.min(*b))),
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "entero o real",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "números compatibles".to_string(),
+                    obtenido: format!(
+                        "{}, {}",
+                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
+                    ),
                 }),
             }),
         );
@@ -688,9 +692,13 @@ impl MaquinaVirtual {
             std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
                 (Some(Valor::Entero(a)), Some(Valor::Entero(b))) => Ok(Valor::Entero((*a).max(*b))),
                 (Some(Valor::Real(a)), Some(Valor::Real(b))) => Ok(Valor::Real(a.max(*b))),
-                _ => Err(ErrorVm::TipoEsperado {
-                    esperado: "entero o real",
-                    encontrado: "otro",
+                _ => Err(ErrorVm::AsignacionIncompatible {
+                    esperado: "números compatibles".to_string(),
+                    obtenido: format!(
+                        "{}, {}",
+                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
+                    ),
                 }),
             }),
         );
