@@ -1,85 +1,117 @@
 # BASILISCO C4.1 — Inventario stdlib (módulos prioritarios)
 
-> **Fecha:** 2026-12-03  
+> **Fecha:** 2026-12-03 (actualizado)  
 > **Tipo:** inventario inicial (sin cambios de comportamiento)  
-> **Alcance:** texto, colecciones, archivos, JSON. Basado en inspección de `prototipo/src/evaluador.rs` y tests `conformidad_*`. No es especificación exhaustiva.
+> **Alcance:** texto, colecciones, archivos, JSON, numérico, fecha/hora, HTTP, concurrencia, FFI (resumen). Basado en inspección de `prototipo/src/evaluador.rs` y tests `conformidad_*`. No es especificación exhaustiva.
 
 ## Leyenda
-- **Evidencia:** C = código inspeccionado, T = existe test conformidad/relacionado, P = paridad TW↔VM cubierta indirectamente en suites diferenciales (no detallado aquí).
-- **Estado:** OK = observado funcional; OBS = observado, falta doc/contrato formal; RIESGO = inconsistencia/smell.
+- **Evidencia:** C = código inspeccionado, T = existe test conformidad/relacionado, P = paridad TW↔VM cubierta en suites diferenciales.
+- **Estado:** OK = observado funcional; OBS = observado, falta contrato formal; RIESGO = inconsistencia/smell.
 
 ## 1. Texto
 
 | Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
 |---|---|---|---|---|---|
-| `longitud(x)` | `texto|lista|arreglo|objeto -> entero` | entero | `E1009` aridad, `E1004` tipo | C,T | Cuenta chars en texto, elementos en colecciones |
-| `contiene(x,y)` | `texto,texto -> logico`; `arreglo|lista,valor -> logico` | lógico | aridad/tipo | C,T | Texto usa substring; colecciones usan igualdad |
+| `longitud(x)` | `texto|lista|arreglo|objeto -> entero` | entero | `E1009`, `E1004` | C,T | chars en texto, elementos en colecciones |
+| `contiene(x,y)` | `texto,texto -> logico`; `arreglo|lista,valor -> logico` | lógico | aridad/tipo | C,T | |
 | `empieza_con(t,sub)` | `texto,texto -> logico` | lógico | aridad/tipo | C,T | |
 | `termina_con(t,sub)` | `texto,texto -> logico` | lógico | aridad/tipo | C,T | |
-| `es_vacio(t)` | `texto -> logico` | lógico | aridad/tipo | C,T | Solo texto en handler inspeccionado |
-| `mayusculas(t)` | `texto -> texto` | texto | aridad/tipo | C,T | Unicode upper |
-| `minusculas(t)` | `texto -> texto` | texto | aridad/tipo | C,T | Unicode lower |
+| `es_vacio(t)` | `texto -> logico` | lógico | aridad/tipo | C,T | Solo texto (handler inspeccionado) |
+| `mayusculas/minusculas(t)` | `texto -> texto` | texto | aridad/tipo | C,T | Unicode |
 | `recortar(t)` | `texto -> texto` | texto | aridad/tipo | C,T | `trim()` |
-| `reemplazar(t,buscar,nuevo)` | `texto,texto,texto -> texto` | texto | aridad/tipo | C,T | `replace` global |
-| `subcadena(t,inicio,fin)` | `texto,entero,entero -> texto` | texto | aridad/tipo, `IndiceTextoFueraDeRango` | C,T | Índices por char, rango `[inicio,fin)` |
-| `dividir(t,sep)` | `texto,texto -> lista<texto>` | lista | aridad/tipo, `SeparadorVacio` | C,T | sep vacío error |
-| `unir(lista,sep)` | `lista<texto>,texto -> texto` | texto | aridad/tipo, error conversión si item no texto | C,T | Items deben ser texto |
-| `posicion(x,y)` | `texto,texto -> entero`; `arreglo|lista,valor -> entero` | entero (-1 si no) | aridad/tipo | C,T | Índice por char en texto |
-| `invertir(x)` | `texto|arreglo|lista -> mismo tipo` | mismo tipo | aridad/tipo | C,T | Texto invierte chars |
-| `ordenar(x)` | `texto|arreglo|lista -> mismo tipo` | mismo tipo | aridad/tipo, valores no ordenables | C,T | Ordena in-place copia; texto por chars |
-| `a_entero(t)` | `texto -> entero` | entero | aridad/tipo, `ConversionTextoInvalida` | C,T | `trim().parse::<i64>()` |
-| `a_decimal(t)` | `texto -> decimal` | decimal | aridad/tipo, `ConversionTextoInvalida` | C,T | `Valor::decimal_desde_lexema` |
-| `a_real(t)` | `texto -> real` | real | aridad/tipo, `ConversionTextoInvalida` | C,T | `trim().parse::<f64>()` |
-| `texto(v)` | `valor -> texto` | texto | aridad | C,T | `to_string()` del valor |
+| `reemplazar(t,buscar,nuevo)` | `texto,texto,texto -> texto` | texto | aridad/tipo | C,T | replace global |
+| `subcadena(t,inicio,fin)` | `texto,entero,entero -> texto` | texto | aridad/tipo, `IndiceTextoFueraDeRango` | C,T | `[inicio,fin)` por char |
+| `dividir(t,sep)` | `texto,texto -> lista<texto>` | lista | aridad/tipo, `SeparadorVacio` | C,T | |
+| `unir(lista,sep)` | `lista<texto>,texto -> texto` | texto | aridad/tipo, conversión si item no texto | C,T | |
+| `posicion(x,y)` | `texto,texto -> entero`; `arreglo|lista,valor -> entero` | entero (-1) | aridad/tipo | C,T | |
+| `invertir(x)` | `texto|arreglo|lista -> mismo tipo` | mismo tipo | aridad/tipo | C,T | |
+| `ordenar(x)` | `texto|arreglo|lista -> mismo tipo` | mismo tipo | aridad/tipo, no ordenables | C,T | |
+| `a_entero/a_decimal/a_real(t)` | `texto -> número` | número | aridad/tipo, `ConversionTextoInvalida` | C,T | |
+| `texto(v)` | `valor -> texto` | texto | aridad | C,T | |
 
 ## 2. Colecciones
 
 | Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
 |---|---|---|---|---|---|
-| `longitud(c)` | ver Texto | entero | tipo | C,T | También lista/arreglo/objeto |
-| `contiene(c,v)` | ver Texto | lógico | tipo | C,T | |
-| `posicion(c,v)` | ver Texto | entero | tipo | C,T | -1 si no |
-| `agregar(c,v)` | `arreglo|lista,valor -> mismo tipo` | nueva colección | aridad/tipo | C,T | No muta original; devuelve copia con elemento |
-| `eliminar(c,idx)` | `arreglo|lista,entero -> mismo tipo` | nueva colección | aridad/tipo, índice fuera de rango | C,T | idx >= 0; usa `IndiceTextoFueraDeRango` (smell de nombre) |
-| `invertir(c)` | ver Texto | mismo tipo | tipo | C,T | |
-| `ordenar(c)` | ver Texto | mismo tipo | tipo/no ordenable | C,T | |
-| `map(c,fn)` | `arreglo|lista,funcion -> mismo tipo` | misma familia | aridad/tipo, errores del callback | C,T,P | `llamar_por_valor` por elemento |
-| `filtrar(c,fn)` | `arreglo|lista,funcion -> mismo tipo` | misma familia | aridad/tipo, callback debe devolver lógico | C,T,P | |
-| `reducir(c,fn,acc)` | `arreglo|lista,funcion,valor -> valor` | acumulador | aridad/tipo | C,T,P | `fn(acc,item)` |
-| `repetir(...)` | (no inspeccionado en este slice) | | | T? | Verificar firma/semántica |
-
-**Smells C4:** `eliminar` usa `IndiceTextoFueraDeRango` para colecciones (nombre engañoso); `agregar/eliminar/invertir/ordenar` devuelven copia (bien) pero contrato debe ser explícito.
+| `agregar(c,v)` | `arreglo|lista,valor -> mismo` | copia con elemento | aridad/tipo | C,T | No muta original |
+| `eliminar(c,idx)` | `arreglo|lista,entero -> mismo` | copia sin idx | aridad/tipo, índice fuera de rango | C,T | usa `IndiceTextoFueraDeRango` (smell nombre) |
+| `invertir/ordenar` | ver Texto | copia | tipo/no ordenable | C,T | |
+| `map(c,fn)` | `arreglo|lista,funcion -> mismo` | misma familia | aridad/tipo, error callback | C,T,P | |
+| `filtrar(c,fn)` | `arreglo|lista,funcion -> mismo` | misma familia | aridad/tipo, callback debe devolver lógico | C,T,P | |
+| `reducir(c,fn,acc)` | `arreglo|lista,funcion,valor -> valor` | acumulador | aridad/tipo | C,T,P | |
+| `repetir` | reservado en nombres | — | — | OBS | Handler no localizado en `evaluar_builtin`; verificar VM/impl |
 
 ## 3. Archivos / I/O
 
 | Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
 |---|---|---|---|---|---|
-| `abrir(ruta,modo)` | `texto,texto -> archivo` | archivo | aridad/tipo, `RutaNoPermitida` (D1-A), `ArchivoNoEncontrado`, `PermisosDenegados`, `ErrorDeArchivo` | C,T | Modos observados: `leer, escribir, agregar` |
-| `leer_linea(f)` | `archivo -> texto` | texto | archivo cerrado, modo, EOF/error | C,T | normaliza \n/\r |
+| `abrir(ruta,modo)` | `texto,texto -> archivo` | archivo | `RutaNoPermitida` (D1-A), `ArchivoNoEncontrado`, `PermisosDenegados`, `ErrorDeArchivo` | C,T | modos `leer, escribir, agregar` |
+| `leer_linea(f)` | `archivo -> texto` | texto | cerrado/modo/error | C,T | normaliza newline |
 | `leer_todo(f)` | `archivo -> texto` | texto | cerrado/modo/error | C,T | |
-| `escribir(f,...)` / `escribir_linea` | inspección parcial | | | C,T | Validar firmas exactas en C4.1b |
-| `cerrar(f)` | `archivo -> nulo` | nulo | ya cerrado? | C,T | |
-| `fin_de_archivo(f)` | `archivo -> logico` | lógico | | OBS | Verificar |
-| `existe_archivo(ruta)` | `texto -> logico` | lógico | `RutaNoPermitida`, aridad/tipo | C,T | valida ruta (D1-A) |
-| `leer_archivo(ruta)` | `texto -> texto` | texto | `RutaNoPermitida`, no encontrado, permisos, error | C,T | helper de ruta |
-| `escribir_archivo(ruta,contenido)` | `texto,texto -> nulo`? | nulo | `RutaNoPermitida`, permisos/error | C,T | helper de ruta |
-
-**Riesgo:** antes de D1-A `abrir` no validaba ruta; ya unificado. Confirmar cobertura para `fin_de_archivo`, `escribir`, `escribir_linea`.
+| `escribir(f,t)` | `archivo,texto -> nulo` | nulo | cerrado, modo escritura, IO | C,T | |
+| `escribir_linea(f,t)` | `archivo,texto -> nulo` | nulo | cerrado, modo escritura, IO | C,T | agrega newline |
+| `cerrar(f)` | `archivo -> nulo` | nulo | tipo | C,T | idempotencia no inspeccionada aquí |
+| `fin_de_archivo(f)` | `archivo -> logico` | lógico | cerrado/IO | C,T | lectura por `fill_buf().is_empty()` |
+| `existe_archivo(ruta)` | `texto -> logico` | lógico | `RutaNoPermitida` | C,T | D1-A |
+| `leer_archivo(ruta)` | `texto -> texto` | texto | `RutaNoPermitida`, no encontrado, permisos | C,T | helper |
+| `escribir_archivo(ruta,contenido)` | `texto,texto -> nulo` | nulo | `RutaNoPermitida`, permisos/error | C,T | helper |
 
 ## 4. JSON
 
 | Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
 |---|---|---|---|---|---|
-| `json_parsear(texto)` | `texto -> valor` | objeto/lista/valor | aridad/tipo, `AsignacionIncompatible` con detalle JSON inválido | C,T | Usa `serde_json` |
+| `json_parsear(texto)` | `texto -> valor` | valor JSON | aridad/tipo, JSON inválido (`AsignacionIncompatible` detalle) | C,T | `serde_json` |
 | `json_serializar(valor)` | `valor -> texto` | texto | aridad/tipo, no serializable | C,T | |
-| `json_obtener(obj,clave)` | `objeto,texto -> valor|nulo` | valor o nulo | aridad/tipo | C,T | falta clave => `Nulo` |
+| `json_obtener(obj,clave)` | `objeto,texto -> valor|nulo` | valor o nulo | aridad/tipo | C,T | faltante => `Nulo` |
 
-**Smells C4:** errores JSON usan `AsignacionIncompatible` (semánticamente impreciso). Mejorable bajo D2-like o mapeo específico futuro.
+## 5. Numérico
 
-## 5. Brechas / siguientes slices C4
+| Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
+|---|---|---|---|---|---|
+| `abs(x)` | `entero|decimal|real -> mismo` | mismo | overflow entero | C,T | |
+| `max(a,b)/min(a,b)` | numéricos compatibles | numérico | tipo | C,T | entero/decimal/real/mixtos |
+| `raiz(x)` | `entero|decimal|real -> real` | real | tipo | C,T | `sqrt` |
+| `potencia(base,exp)` | numéricos | entero o real | overflow entero, tipo | C,T | entero^entero>=0 intenta entero |
+| `piso/techo/redondear(x)` | `entero|decimal|real -> entero` | entero | overflow/rango, tipo | C,T | real valida finito y rango i64 |
 
-1. Completar firmas exactas de `escribir`, `escribir_linea`, `fin_de_archivo`, `repetir`.
-2. Normalizar nombres de error para índices de colección (no `IndiceTextoFueraDeRango`).
-3. Documentar contrato de mutabilidad/copia para colecciones.
-4. Revisar errores JSON/red/concurrencia para consistencia (D2 ya avanzó en red/concurrencia).
-5. Generar inventario similar para numérico, fecha/hora, HTTP, concurrencia, FFI (FFI ya en C1).
+## 6. Fecha/hora
+
+| Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
+|---|---|---|---|---|---|
+| `ahora()` | `() -> entero` | entero | aridad | C,T | delega `crate::fechas::ahora` |
+| `fecha_actual()` | `() -> texto` | texto | aridad | C,T | |
+| `formatear_fecha(ms,fmt)` | `entero,texto -> texto` | texto | aridad/tipo | C,T | |
+
+## 7. HTTP
+
+| Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
+|---|---|---|---|---|---|
+| `http_get(url)` | `texto -> texto` | texto | aridad/tipo, `ErrorDeRed` (D2-A, E1039) | C,OBS | bloqueante, ureq, sin headers/status/timeout API |
+| `http_post(url,cuerpo)` | `texto,texto -> texto` | texto | aridad/tipo, `ErrorDeRed` (D2-A) | C,OBS | |
+
+## 8. Concurrencia
+
+| Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
+|---|---|---|---|---|---|
+| `crear_canal()` | `() -> entero` | id canal | — | C,T,P | buffer ilimitado |
+| `enviar(c,v)` | `entero,valor -> nulo` | nulo | `CanalInexistente` E1094, `CanalCerrado` E1095 | C,T,P | |
+| `recibir(c)` | `entero -> valor` | valor | `CanalInexistente`, `CanalCerradoVacio` E1096 | C,T,P | bloqueante |
+| `cerrar_canal(c)` | `entero -> nulo` | nulo | `CanalInexistente` | C,T,P | idempotente observado |
+| `iniciar_tarea(nombre)` | `texto -> entero` | id tarea | `TareaFuncionNoEncontrada` E1093, tipo/aridad | C,T,P | hilos OS |
+| `esperar_tarea(id)` | `entero -> valor` | valor | `TareaInexistente` E1090, `TareaYaEsperada` E1091, `TareaFallida` E1092 | C,T,P | |
+
+## 9. FFI (resumen)
+
+| Función | Firma observada | Retorno | Errores observados | Evidencia | Notas |
+|---|---|---|---|---|---|
+| `cargar_ffi(ruta)` | `texto -> entero` | id lib | E1070-E1071 | C,T | ver C1 |
+| `llamar_ffi(id,sim,args,tipo?)` | `entero,texto,lista,[texto] -> valor` | dinámico | E1072-E1082 | C,T | C ABI, no sandbox |
+| `descargar_ffi(id)` | `entero -> nulo` | nulo | E1073-E1074 | C,T | |
+
+## 10. Brechas / siguiente C4
+
+- Completar `repetir` (reservado; handler no localizado en evaluador).
+- Normalizar smell: `eliminar` usa `IndiceTextoFueraDeRango` para colecciones.
+- Normalizar errores JSON (`AsignacionIncompatible` genérico) si se aprueba cambio controlado.
+- Añadir inventario de firmas exactas para funciones no inspeccionadas (entrada/salida consola, helpers varios).
+- C6.2/C6.3 y D siguen pendientes.
