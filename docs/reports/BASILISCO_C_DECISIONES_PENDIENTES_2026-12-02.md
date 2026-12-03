@@ -1,7 +1,7 @@
 # BASILISCO C — Decisiones pendientes (propuesta)
 
 > **Fecha:** 2026-12-02  
-> **Estado:** PROPUESTA — requiere aprobación explícita humana antes de implementar cambios sensibles.  
+> **Estado:** APROBADO por humano 2026-12-02 — D1-A, D2-A, D3-A, D4-A. Implementación por slices con evidencia.  
 > **Contexto:** hallazgos C1-C6.
 
 ## Decisión 1 — N6 Política de rutas (seguridad vs compatibilidad)

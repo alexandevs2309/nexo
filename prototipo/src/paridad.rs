@@ -84,6 +84,7 @@ pub enum CategoriaError {
     ArchivoNoEncontrado,
     PermisosDenegados,
     ErrorDeArchivo,
+    ErrorDeRed,
     ArchivoYaCerrado,
     IndiceTextoFueraDeRango,
     ConversionTextoInvalida,
@@ -509,6 +510,11 @@ pub fn normalizar_error_tw(e: &ErrorEjecucion) -> ErrorNormalizado {
                 Some(causa.codigo().to_string()),
             )
         }
+        CausaError::ErrorDeRed { url, detalle } => {
+            datos.insert("url".into(), url.clone());
+            datos.insert("detalle".into(), detalle.clone());
+            (CategoriaError::ErrorDeRed, Some("E1039".into()))
+        }
         CausaError::TipoNominalDesconocido { nombre } => {
             datos.insert("nombre".into(), nombre.clone());
             (
@@ -710,6 +716,40 @@ pub fn normalizar_error_tw(e: &ErrorEjecucion) -> ErrorNormalizado {
                 CategoriaError::RecursividadNominalPorValor,
                 Some("BAS-7130".into()),
             )
+        }
+        CausaError::TareaInexistente { id } => {
+            datos.insert("detalle".into(), format!("tarea inexistente: {id}"));
+            (CategoriaError::NoSoportado, Some("tarea_inexistente".into()))
+        }
+        CausaError::TareaYaEsperada { id } => {
+            datos.insert("detalle".into(), format!("tarea ya esperada: {id}"));
+            (CategoriaError::NoSoportado, Some("tarea_ya_esperada".into()))
+        }
+        CausaError::TareaFallida { .. } => {
+            datos.insert("detalle".into(), "tarea falló".to_string());
+            (CategoriaError::NoSoportado, Some("tarea_fallida".into()))
+        }
+        CausaError::TareaFuncionNoEncontrada { nombre } => {
+            datos.insert(
+                "detalle".into(),
+                format!("tarea: función no encontrada: {nombre}"),
+            );
+            (
+                CategoriaError::NoSoportado,
+                Some("tarea_funcion_no_encontrada".into()),
+            )
+        }
+        CausaError::CanalInexistente { id } => {
+            datos.insert("detalle".into(), format!("canal inexistente: {id}"));
+            (CategoriaError::NoSoportado, Some("canal_inexistente".into()))
+        }
+        CausaError::CanalCerrado { id } => {
+            datos.insert("detalle".into(), format!("canal cerrado: {id}"));
+            (CategoriaError::NoSoportado, Some("canal_cerrado".into()))
+        }
+        CausaError::CanalCerradoVacio { id } => {
+            datos.insert("detalle".into(), format!("canal cerrado y vacío: {id}"));
+            (CategoriaError::NoSoportado, Some("canal_cerrado_vacio".into()))
         }
         CausaError::NoSoportado { mensaje } => {
             let sub = subcausa_concurrencia_nosoportado(mensaje);
@@ -991,6 +1031,45 @@ pub fn normalizar_error_vm(e: &ErrorVm) -> ErrorNormalizado {
                 CategoriaError::FfiInvalido,
                 Some(causa.codigo().to_string()),
             )
+        }
+        ErrorVm::ErrorDeRed { url, detalle } => {
+            datos.insert("url".into(), url.clone());
+            datos.insert("detalle".into(), detalle.clone());
+            (CategoriaError::ErrorDeRed, Some("E1039".into()))
+        }
+        ErrorVm::TareaInexistente { id } => {
+            datos.insert("detalle".into(), format!("tarea inexistente: {id}"));
+            (CategoriaError::NoSoportado, Some("tarea_inexistente".into()))
+        }
+        ErrorVm::TareaYaEsperada { id } => {
+            datos.insert("detalle".into(), format!("tarea ya esperada: {id}"));
+            (CategoriaError::NoSoportado, Some("tarea_ya_esperada".into()))
+        }
+        ErrorVm::TareaFallida { .. } => {
+            datos.insert("detalle".into(), "tarea falló".to_string());
+            (CategoriaError::NoSoportado, Some("tarea_fallida".into()))
+        }
+        ErrorVm::TareaFuncionNoEncontrada { nombre } => {
+            datos.insert(
+                "detalle".into(),
+                format!("tarea: función no encontrada: {nombre}"),
+            );
+            (
+                CategoriaError::NoSoportado,
+                Some("tarea_funcion_no_encontrada".into()),
+            )
+        }
+        ErrorVm::CanalInexistente { id } => {
+            datos.insert("detalle".into(), format!("canal inexistente: {id}"));
+            (CategoriaError::NoSoportado, Some("canal_inexistente".into()))
+        }
+        ErrorVm::CanalCerrado { id } => {
+            datos.insert("detalle".into(), format!("canal cerrado: {id}"));
+            (CategoriaError::NoSoportado, Some("canal_cerrado".into()))
+        }
+        ErrorVm::CanalCerradoVacio { id } => {
+            datos.insert("detalle".into(), format!("canal cerrado y vacío: {id}"));
+            (CategoriaError::NoSoportado, Some("canal_cerrado_vacio".into()))
         }
         ErrorVm::NoSoportado(m) => {
             if m.contains("BAS-7126") {

@@ -89,6 +89,22 @@ pub enum ErrorVm {
     },
     /// Error del puente FFI (carga/llamada de biblioteca dinámica).
     FfiInvalido(crate::ffi::CausaFfi),
+    /// Error de red/HTTP (D2-A).
+    ErrorDeRed { url: String, detalle: String },
+    /// Tarea inexistente (D2-A).
+    TareaInexistente { id: usize },
+    /// Tarea ya esperada (D2-A).
+    TareaYaEsperada { id: usize },
+    /// Tarea falló por error/pánico (D2-A).
+    TareaFallida { id: usize, detalle: String },
+    /// Función no encontrada para iniciar tarea (D2-A).
+    TareaFuncionNoEncontrada { nombre: String },
+    /// Canal inexistente (D2-A).
+    CanalInexistente { id: usize },
+    /// Canal cerrado (D2-A).
+    CanalCerrado { id: usize },
+    /// Canal cerrado y vacío (D2-A).
+    CanalCerradoVacio { id: usize },
     /// Operación/capacidad no soportada (diagnósticos nominales, etc.).
     NoSoportado(String),
 }
@@ -161,6 +177,16 @@ impl std::fmt::Display for ErrorVm {
                 "retorno de '{funcion}': se esperaba {esperado} y se obtuvo {obtenido}"
             ),
             ErrorVm::FfiInvalido(causa) => write!(f, "{causa}"),
+            ErrorVm::ErrorDeRed { url, detalle } => write!(f, "error de red en '{url}': {detalle}"),
+            ErrorVm::TareaInexistente { id } => write!(f, "tarea inexistente: {id}"),
+            ErrorVm::TareaYaEsperada { id } => write!(f, "tarea ya esperada: {id}"),
+            ErrorVm::TareaFallida { id, detalle } => write!(f, "tarea falló: {id}: {detalle}"),
+            ErrorVm::TareaFuncionNoEncontrada { nombre } => {
+                write!(f, "tarea: función no encontrada: {nombre}")
+            }
+            ErrorVm::CanalInexistente { id } => write!(f, "canal inexistente: {id}"),
+            ErrorVm::CanalCerrado { id } => write!(f, "canal cerrado: {id}"),
+            ErrorVm::CanalCerradoVacio { id } => write!(f, "canal cerrado y vacío: {id}"),
             ErrorVm::NoSoportado(m) => write!(f, "{m}"),
         }
     }
@@ -559,8 +585,9 @@ impl MaquinaVirtual {
                         });
                     }
                 };
-                crate::http::http_get(&url).map_err(|d| {
-                    ErrorVm::FfiInvalido(crate::ffi::CausaFfi::ErrorInvocacion { detalle: d })
+                crate::http::http_get(&url).map_err(|d| ErrorVm::ErrorDeRed {
+                    url: url.clone(),
+                    detalle: d,
                 })
             }),
         );
@@ -585,8 +612,9 @@ impl MaquinaVirtual {
                         });
                     }
                 };
-                crate::http::http_post(&url, &cuerpo).map_err(|d| {
-                    ErrorVm::FfiInvalido(crate::ffi::CausaFfi::ErrorInvocacion { detalle: d })
+                crate::http::http_post(&url, &cuerpo).map_err(|d| ErrorVm::ErrorDeRed {
+                    url: url.clone(),
+                    detalle: d,
                 })
             }),
         );
@@ -1587,14 +1615,14 @@ impl MaquinaVirtual {
                 let reg = crate::evaluador::canales_actual();
                 let canales = reg.lock().unwrap();
                 if id >= canales.len() {
-                    return Err(ErrorVm::NoSoportado(format!("canal inexistente: {id}")));
+                    return Err(ErrorVm::CanalInexistente { id });
                 }
                 let canal = std::sync::Arc::clone(&canales[id]);
                 drop(canales);
                 let (lock, cv) = &*canal;
                 let mut estado = lock.lock().unwrap();
                 if estado.cerrado {
-                    return Err(ErrorVm::NoSoportado(format!("canal cerrado: {id}")));
+                    return Err(ErrorVm::CanalCerrado { id });
                 }
                 estado.buffer.push(valor);
                 cv.notify_one();
@@ -1616,7 +1644,7 @@ impl MaquinaVirtual {
                 let reg = crate::evaluador::canales_actual();
                 let canales = reg.lock().unwrap();
                 if id >= canales.len() {
-                    return Err(ErrorVm::NoSoportado(format!("canal inexistente: {id}")));
+                    return Err(ErrorVm::CanalInexistente { id });
                 }
                 let canal = std::sync::Arc::clone(&canales[id]);
                 drop(canales);
@@ -1627,7 +1655,7 @@ impl MaquinaVirtual {
                         return Ok(estado.buffer.remove(0));
                     }
                     if estado.cerrado {
-                        return Err(ErrorVm::NoSoportado(format!("canal cerrado y vacío: {id}")));
+                        return Err(ErrorVm::CanalCerradoVacio { id });
                     }
                     estado = cv.wait(estado).unwrap();
                 }
@@ -1648,7 +1676,7 @@ impl MaquinaVirtual {
                 let reg = crate::evaluador::canales_actual();
                 let canales = reg.lock().unwrap();
                 if id >= canales.len() {
-                    return Err(ErrorVm::NoSoportado(format!("canal inexistente: {id}")));
+                    return Err(ErrorVm::CanalInexistente { id });
                 }
                 let canal = std::sync::Arc::clone(&canales[id]);
                 drop(canales);
@@ -2447,9 +2475,7 @@ impl MaquinaVirtual {
             }
         };
         if !self.indice.contains_key(&func_name) {
-            return Err(ErrorVm::NoSoportado(format!(
-                "tarea: función no encontrada: {func_name}"
-            )));
+            return Err(ErrorVm::TareaFuncionNoEncontrada { nombre: func_name });
         }
         let programa = self.programa.clone();
         let globals = self.globals.clone();
@@ -2490,19 +2516,20 @@ impl MaquinaVirtual {
             let reg_tareas = crate::evaluador::tareas_actual();
             let mut tareas = reg_tareas.lock().unwrap();
             if id >= tareas.len() {
-                return Err(ErrorVm::NoSoportado(format!("tarea inexistente: {id}")));
+                return Err(ErrorVm::TareaInexistente { id });
             }
             tareas[id].take()
         };
         match handle {
             Some(h) => match h.join() {
                 Ok(Ok(v)) => Ok(v),
-                Ok(Err(e)) => Err(ErrorVm::NoSoportado(format!("tarea falló: {e}"))),
-                Err(_) => Err(ErrorVm::NoSoportado(format!(
-                    "tarea falló: pánico en tarea {id}"
-                ))),
+                Ok(Err(e)) => Err(ErrorVm::TareaFallida { id, detalle: e }),
+                Err(_) => Err(ErrorVm::TareaFallida {
+                    id,
+                    detalle: "pánico en tarea".to_string(),
+                }),
             },
-            None => Err(ErrorVm::NoSoportado(format!("tarea ya esperada: {id}"))),
+            None => Err(ErrorVm::TareaYaEsperada { id }),
         }
     }
 

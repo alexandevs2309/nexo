@@ -12,6 +12,7 @@ fn ejecutar(fuente: &str) -> Result<Option<Valor>, ErrorEjecucion> {
 }
 
 fn dir_temporal() -> PathBuf {
+    // D1-A: abrir valida ruta dentro de raíz/cwd; usar directorio bajo cwd.
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
@@ -20,7 +21,8 @@ fn dir_temporal() -> PathBuf {
         .as_nanos();
     let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
     let tid = std::thread::current().id();
-    let ruta = std::env::temp_dir().join(format!("basilisco-io-{nanos}-{seq}-{tid:?}"));
+    let base = std::env::current_dir().unwrap().join("target").join("tmp-c3-io");
+    let ruta = base.join(format!("basilisco-io-{nanos}-{seq}-{tid:?}"));
     fs::create_dir_all(&ruta).unwrap();
     ruta
 }

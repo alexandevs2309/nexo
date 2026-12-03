@@ -127,6 +127,22 @@ pub enum CausaError {
     FFIInvalido { causa: crate::ffi::CausaFfi },
     /// Operación no soportada en el motor/ruta actual (Fase 08, etc.).
     NoSoportado { mensaje: String },
+    /// Error de red/HTTP (D2-A).
+    ErrorDeRed { url: String, detalle: String },
+    /// Tarea inexistente (D2-A).
+    TareaInexistente { id: usize },
+    /// Tarea ya esperada (D2-A).
+    TareaYaEsperada { id: usize },
+    /// Tarea falló por error/pánico (D2-A).
+    TareaFallida { id: usize, detalle: String },
+    /// Función no encontrada para iniciar tarea (D2-A).
+    TareaFuncionNoEncontrada { nombre: String },
+    /// Canal inexistente (D2-A).
+    CanalInexistente { id: usize },
+    /// Canal cerrado (D2-A).
+    CanalCerrado { id: usize },
+    /// Canal cerrado y vacío (D2-A).
+    CanalCerradoVacio { id: usize },
 
     // ===== G2.2/G3: semántica de genéricos =====
     /// Llamada a función genérica sin argumentos de tipo explícitos (inferencia no disponible).
@@ -701,6 +717,14 @@ impl CausaError {
             CausaError::ImportacionesNoDisponibles => "E1038",
             CausaError::FFIInvalido { causa } => causa.codigo(),
             CausaError::NoSoportado { .. } => "E1099",
+            CausaError::ErrorDeRed { .. } => "E1039",
+            CausaError::TareaInexistente { .. } => "E1090",
+            CausaError::TareaYaEsperada { .. } => "E1091",
+            CausaError::TareaFallida { .. } => "E1092",
+            CausaError::TareaFuncionNoEncontrada { .. } => "E1093",
+            CausaError::CanalInexistente { .. } => "E1094",
+            CausaError::CanalCerrado { .. } => "E1095",
+            CausaError::CanalCerradoVacio { .. } => "E1096",
             CausaError::InferenciaArgumentosTipoNoDisponible { .. } => "E1041",
             CausaError::ArgumentosTipoEnFuncionNoGenerica { .. } => "E1042",
             CausaError::AridadArgumentosTipoInvalida { .. } => "E1043",
@@ -881,6 +905,16 @@ impl std::fmt::Display for CausaError {
             }
             CausaError::FFIInvalido { causa } => write!(f, "{causa}"),
             CausaError::NoSoportado { mensaje } => write!(f, "{mensaje}"),
+            CausaError::ErrorDeRed { url, detalle } => write!(f, "error de red en '{url}': {detalle}"),
+            CausaError::TareaInexistente { id } => write!(f, "tarea inexistente: {id}"),
+            CausaError::TareaYaEsperada { id } => write!(f, "tarea ya esperada: {id}"),
+            CausaError::TareaFallida { id, detalle } => write!(f, "tarea falló: {id}: {detalle}"),
+            CausaError::TareaFuncionNoEncontrada { nombre } => {
+                write!(f, "tarea: función no encontrada: {nombre}")
+            }
+            CausaError::CanalInexistente { id } => write!(f, "canal inexistente: {id}"),
+            CausaError::CanalCerrado { id } => write!(f, "canal cerrado: {id}"),
+            CausaError::CanalCerradoVacio { id } => write!(f, "canal cerrado y vacío: {id}"),
             CausaError::InferenciaArgumentosTipoNoDisponible { funcion } => write!(
                 f,
                 "la inferencia de argumentos de tipo para la función '{funcion}' no está disponible en esta etapa; especifique los argumentos de tipo explícitamente"
@@ -5497,18 +5531,21 @@ fn evaluar_builtin(
             }
             match (&args[0], &args[1]) {
                 (Valor::Texto(ruta), Valor::Texto(modo)) => {
+                    // D1-A: unificar política de rutas con validar_ruta_archivo.
+                    let ruta_segura = validar_ruta_archivo(ruta, entorno, linea, columna)?;
+                    let ruta_segura_str = ruta_segura.display().to_string();
                     let file_result = match modo.as_str() {
-                        "leer" => File::open(ruta),
+                        "leer" => File::open(&ruta_segura),
                         "escribir" => OpenOptions::new()
                             .write(true)
                             .create(true)
                             .truncate(true)
-                            .open(ruta),
-                        "agregar" => OpenOptions::new().append(true).create(true).open(ruta),
+                            .open(&ruta_segura),
+                        "agregar" => OpenOptions::new().append(true).create(true).open(&ruta_segura),
                         _ => {
                             return Err(err_builtin(
                                 CausaError::ErrorDeArchivo {
-                                    ruta: ruta.clone(),
+                                    ruta: ruta_segura_str.clone(),
                                     detalle: format!("modo inválido: {modo}"),
                                 },
                                 linea,
@@ -5521,21 +5558,25 @@ fn evaluar_builtin(
                         Err(e) => {
                             if e.kind() == io::ErrorKind::NotFound {
                                 return Err(err_builtin(
-                                    CausaError::ArchivoNoEncontrado { ruta: ruta.clone() },
+                                    CausaError::ArchivoNoEncontrado {
+                                        ruta: ruta_segura_str.clone(),
+                                    },
                                     linea,
                                     columna,
                                 ));
                             }
                             if e.kind() == io::ErrorKind::PermissionDenied {
                                 return Err(err_builtin(
-                                    CausaError::PermisosDenegados { ruta: ruta.clone() },
+                                    CausaError::PermisosDenegados {
+                                        ruta: ruta_segura_str.clone(),
+                                    },
                                     linea,
                                     columna,
                                 ));
                             }
                             return Err(err_builtin(
                                 CausaError::ErrorDeArchivo {
-                                    ruta: ruta.clone(),
+                                    ruta: ruta_segura_str.clone(),
                                     detalle: e.to_string(),
                                 },
                                 linea,
@@ -5550,7 +5591,7 @@ fn evaluar_builtin(
                     };
                     Ok(Valor::Archivo(std::sync::Arc::new(std::sync::Mutex::new(
                         crate::valor::ArchivoInterno {
-                            ruta: ruta.clone(),
+                            ruta: ruta_segura_str,
                             modo: modo.clone(),
                             cerrado: false,
                             lector,
@@ -5954,8 +5995,9 @@ fn evaluar_builtin(
             };
             crate::http::http_get(&url).map_err(|detalle| {
                 err_builtin(
-                    CausaError::FFIInvalido {
-                        causa: crate::ffi::CausaFfi::ErrorInvocacion { detalle },
+                    CausaError::ErrorDeRed {
+                        url: url.clone(),
+                        detalle,
                     },
                     linea,
                     columna,
@@ -6002,8 +6044,9 @@ fn evaluar_builtin(
             };
             crate::http::http_post(&url, &cuerpo).map_err(|detalle| {
                 err_builtin(
-                    CausaError::FFIInvalido {
-                        causa: crate::ffi::CausaFfi::ErrorInvocacion { detalle },
+                    CausaError::ErrorDeRed {
+                        url: url.clone(),
+                        detalle,
                     },
                     linea,
                     columna,
@@ -6861,9 +6904,7 @@ fn evaluar_builtin(
             };
             if !entorno.funciones.contains_key(&func_name) {
                 return Err(err_builtin(
-                    CausaError::NoSoportado {
-                        mensaje: format!("tarea: función no encontrada: {func_name}"),
-                    },
+                    CausaError::TareaFuncionNoEncontrada { nombre: func_name },
                     linea,
                     columna,
                 ));
@@ -6919,9 +6960,7 @@ fn evaluar_builtin(
                 let mut tareas = reg_tareas.lock().unwrap();
                 if id >= tareas.len() {
                     return Err(err_builtin(
-                        CausaError::NoSoportado {
-                            mensaje: format!("tarea inexistente: {id}"),
-                        },
+                        CausaError::TareaInexistente { id },
                         linea,
                         columna,
                     ));
@@ -6932,24 +6971,21 @@ fn evaluar_builtin(
                 Some(h) => match h.join() {
                     Ok(Ok(v)) => Ok(v),
                     Ok(Err(e)) => Err(err_builtin(
-                        CausaError::NoSoportado {
-                            mensaje: format!("tarea falló: {e}"),
-                        },
+                        CausaError::TareaFallida { id, detalle: e },
                         linea,
                         columna,
                     )),
                     Err(_) => Err(err_builtin(
-                        CausaError::NoSoportado {
-                            mensaje: format!("tarea falló: pánico en tarea {id}"),
+                        CausaError::TareaFallida {
+                            id,
+                            detalle: "pánico en tarea".to_string(),
                         },
                         linea,
                         columna,
                     )),
                 },
                 None => Err(err_builtin(
-                    CausaError::NoSoportado {
-                        mensaje: format!("tarea ya esperada: {id}"),
-                    },
+                    CausaError::TareaYaEsperada { id },
                     linea,
                     columna,
                 )),
@@ -6992,9 +7028,7 @@ fn evaluar_builtin(
             let canales = reg.lock().unwrap();
             if id >= canales.len() {
                 return Err(err_builtin(
-                    CausaError::NoSoportado {
-                        mensaje: format!("canal inexistente: {id}"),
-                    },
+                    CausaError::CanalInexistente { id },
                     linea,
                     columna,
                 ));
@@ -7005,9 +7039,7 @@ fn evaluar_builtin(
             let mut estado = lock.lock().unwrap();
             if estado.cerrado {
                 return Err(err_builtin(
-                    CausaError::NoSoportado {
-                        mensaje: format!("canal cerrado: {id}"),
-                    },
+                    CausaError::CanalCerrado { id },
                     linea,
                     columna,
                 ));
@@ -7045,9 +7077,7 @@ fn evaluar_builtin(
             let canales = reg.lock().unwrap();
             if id >= canales.len() {
                 return Err(err_builtin(
-                    CausaError::NoSoportado {
-                        mensaje: format!("canal inexistente: {id}"),
-                    },
+                    CausaError::CanalInexistente { id },
                     linea,
                     columna,
                 ));
@@ -7062,9 +7092,7 @@ fn evaluar_builtin(
                 }
                 if estado.cerrado {
                     return Err(err_builtin(
-                        CausaError::NoSoportado {
-                            mensaje: format!("canal cerrado y vacío: {id}"),
-                        },
+                        CausaError::CanalCerradoVacio { id },
                         linea,
                         columna,
                     ));
@@ -7101,9 +7129,7 @@ fn evaluar_builtin(
             let canales = reg.lock().unwrap();
             if id >= canales.len() {
                 return Err(err_builtin(
-                    CausaError::NoSoportado {
-                        mensaje: format!("canal inexistente: {id}"),
-                    },
+                    CausaError::CanalInexistente { id },
                     linea,
                     columna,
                 ));
