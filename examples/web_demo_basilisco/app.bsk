@@ -1,0 +1,111 @@
+funcion responder_json(conn, status, body) {
+  http_responder(conn, status, "Content-Type: application/json; charset=utf-8; Access-Control-Allow-Origin: *", body)
+  retornar nulo
+}
+
+funcion responder_html(conn, status, body) {
+  http_responder(conn, status, "Content-Type: text/html; charset=utf-8", body)
+  retornar nulo
+}
+
+funcion responder_texto(conn, status, content_type, body) {
+  http_responder(conn, status, content_type, body)
+  retornar nulo
+}
+
+funcion productos_json() {
+  retornar "[{\"id\":1,\"nombre\":\"Basilisco Starter\",\"precio\":0,\"stock\":100,\"categoria\":\"runtime\"},{\"id\":2,\"nombre\":\"Basilisco Web Kit\",\"precio\":19,\"stock\":25,\"categoria\":\"web\"},{\"id\":3,\"nombre\":\"Basilisco Pro\",\"precio\":49,\"stock\":10,\"categoria\":\"tooling\"}]"
+}
+
+funcion producto_por_id(id_texto) {
+  si id_texto == "1" { retornar "{\"id\":1,\"nombre\":\"Basilisco Starter\",\"precio\":0,\"stock\":100,\"categoria\":\"runtime\"}" }
+  si id_texto == "2" { retornar "{\"id\":2,\"nombre\":\"Basilisco Web Kit\",\"precio\":19,\"stock\":25,\"categoria\":\"web\"}" }
+  si id_texto == "3" { retornar "{\"id\":3,\"nombre\":\"Basilisco Pro\",\"precio\":49,\"stock\":10,\"categoria\":\"tooling\"}" }
+  retornar ""
+}
+
+funcion leer_archivo_texto(ruta) {
+  # Lee archivo como texto; retorna "" si falla
+  retornar ""
+}
+
+funcion router(conn) {
+  sea metodo = http_req_metodo(conn)
+  sea ruta = http_req_path(conn)
+
+
+  si metodo == "GET" y ruta == "/" {
+    http_responder_archivo(conn, 200, "text/html; charset=utf-8", "examples/web_demo_basilisco/public/index.html")
+    retornar nulo
+  }
+
+  si metodo == "GET" y ruta == "/app.js" {
+    http_responder_archivo(conn, 200, "application/javascript; charset=utf-8", "examples/web_demo_basilisco/public/app.js")
+    retornar nulo
+  }
+
+  si metodo == "GET" y ruta == "/styles.css" {
+    http_responder_archivo(conn, 200, "text/css; charset=utf-8", "examples/web_demo_basilisco/public/styles.css")
+    retornar nulo
+  }
+
+  si metodo == "GET" y ruta == "/api/health" {
+    responder_json(conn, 200, "{\"status\":\"ok\",\"service\":\"basilisco-web-demo\",\"version\":\"0.8.0\"}")
+    retornar nulo
+  }
+
+  si metodo == "GET" y ruta == "/api/info" {
+    sea m = http_metricas()
+    responder_json(conn, 200, m)
+    retornar nulo
+  }
+
+  si metodo == "GET" y ruta == "/api/products" {
+    responder_json(conn, 200, productos_json())
+    retornar nulo
+  }
+
+  # /api/products/:id
+  si metodo == "GET" y empieza_con(ruta, "/api/products/") {
+    sea id = reemplazar(ruta, "/api/products/", "")
+    sea prod = producto_por_id(id)
+    si prod == "" {
+      responder_json(conn, 404, "{\"error\":\"not_found\",\"message\":\"Producto no encontrado\",\"id\":\"" + id + "\"}")
+    } sino {
+      responder_json(conn, 200, prod)
+    }
+    retornar nulo
+  }
+
+  si metodo == "POST" y ruta == "/api/products" {
+    sea body = http_req_cuerpo(conn)
+    si body == "" {
+      responder_json(conn, 400, "{\"error\":\"bad_request\",\"message\":\"Body JSON requerido\"}")
+      retornar nulo
+    }
+    # Validación segura: json_intentar_parsear devuelve nulo si JSON es inválido.
+    sea parsed = json_intentar_parsear(body)
+    si json_serializar(parsed) == "null" {
+      responder_json(conn, 400, "{\"error\":\"bad_request\",\"message\":\"JSON inválido\"}")
+      retornar nulo
+    }
+    # Respuesta: eco controlado (demo sin persistencia compartida entre workers)
+    responder_json(conn, 201, "{\"ok\":true,\"message\":\"Producto recibido (demo sin persistencia compartida)\",\"input\":" + body + "}")
+    retornar nulo
+  }
+
+  si metodo != "GET" y metodo != "POST" {
+    responder_json(conn, 405, "{\"error\":\"method_not_allowed\",\"method\":\"" + metodo + "\",\"path\":\"" + ruta + "\"}")
+    retornar nulo
+  }
+
+  responder_json(conn, 404, "{\"error\":\"not_found\",\"message\":\"Ruta no encontrada\",\"path\":\"" + ruta + "\"}")
+  retornar nulo
+}
+
+funcion main() {
+  sea srv = http_escuchar("127.0.0.1", 8080)
+  mostrar "Basilisco web demo en http://127.0.0.1:8080"
+  sea cfg = json_parsear("{\"timeout_ms\":30000,\"max_workers\":16,\"max_body_bytes\":1048576,\"read_timeout_ms\":5000,\"max_header_bytes\":16384,\"max_headers\":100}")
+  http_servir(srv, "router", cfg)
+}

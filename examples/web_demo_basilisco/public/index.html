@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Basilisco Web Demo</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg"></div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">B</div>
+      <div>
+        <div class="brand-name">Basilisco Web Demo</div>
+        <div class="brand-sub">Backend en BASILISCO · API real</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <a href="#inicio" class="nav-link">Inicio</a>
+      <a href="#productos" class="nav-link">Productos</a>
+      <a href="#api" class="nav-link">API</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section id="inicio" class="hero card">
+      <div>
+        <p class="eyebrow">Demo funcional 0.8.0 / source runtime</p>
+        <h1>Una app web pequeña, servida por <span class="accent">Basilisco</span>.</h1>
+        <p class="lead">Esta página consume endpoints HTTP reales implementados en <code>.bsk</code>. No hay backend alternativo.</p>
+        <div class="actions">
+          <button id="btn-health" class="btn primary">Probar /api/health</button>
+          <button id="btn-load" class="btn">Cargar productos</button>
+        </div>
+        <div id="health-out" class="status muted">Estado sin consultar.</div>
+      </div>
+      <div class="hero-panel">
+        <div class="panel-title">Estado del servidor</div>
+        <pre id="info-out" class="code">Cargando /api/info...</pre>
+      </div>
+    </section>
+
+    <section id="productos" class="grid">
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Catálogo</p>
+            <h2>Productos</h2>
+          </div>
+          <button id="btn-refresh" class="btn small">Actualizar</button>
+        </div>
+        <div id="products" class="products">Cargando...</div>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Detalle</p>
+            <h2>Producto seleccionado</h2>
+          </div>
+        </div>
+        <pre id="detail" class="code">Selecciona un producto.</pre>
+      </div>
+    </section>
+
+    <section id="api" class="card">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Prueba POST</p>
+          <h2>Crear producto (demo)</h2>
+        </div>
+      </div>
+      <p class="muted">Envía JSON real a <code>POST /api/products</code>. El backend valida y responde (sin persistencia compartida entre workers).</p>
+      <div class="form-row">
+        <label>Nombre <input id="p-name" value="Nuevo producto" /></label>
+        <label>Precio <input id="p-price" type="number" value="10" /></label>
+        <label>Categoría <input id="p-cat" value="demo" /></label>
+      </div>
+      <div class="actions">
+        <button id="btn-create" class="btn primary">Enviar POST</button>
+        <button id="btn-bad" class="btn danger">Enviar JSON inválido</button>
+      </div>
+      <pre id="post-out" class="code">Sin enviar.</pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Backend: <strong>BASILISCO (.bsk)</strong></span>
+    <span id="foot-status" class="muted">Comprobando...</span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
