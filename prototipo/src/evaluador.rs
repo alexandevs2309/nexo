@@ -691,6 +691,9 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "http_metricas",
     "http_responder_chunked",
     "https_escuchar",
+    "http_responder_inicio",
+    "http_enviar_chunk",
+    "http_responder_fin",
 ];
 
 impl CausaError {
@@ -5119,6 +5122,9 @@ fn es_builtin(nombre: &str) -> bool {
             | "http_metricas"
             | "http_responder_chunked"
             | "https_escuchar"
+            | "http_responder_inicio"
+            | "http_enviar_chunk"
+            | "http_responder_fin"
     )
 }
 
@@ -7406,13 +7412,207 @@ fn evaluar_builtin(
             conn.respondida = true;
             conn.keep_alive = false;
             HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            http_metric_inc_status(status, body.as_bytes().len() as u64);
+            http_metric_inc_status(status, body.len() as u64);
             eprintln!(
                 "[basilisco-http] response status={} bytes={} peer={} chunked=1",
                 status,
-                body.as_bytes().len(),
+                body.len(),
                 conn.peer
             );
+            Ok(Valor::Nulo)
+        }
+        "http_responder_inicio" => {
+            if args.len() < 3 || args.len() > 4 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 3,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let status = match &args[1] {
+                Valor::Entero(n) => *n as u16,
+                _ => 200,
+            };
+            let content_type = match &args[2] {
+                Valor::Texto(s) if !s.is_empty() => s.clone(),
+                _ => "text/plain; charset=utf-8".to_string(),
+            };
+            let mut conn = match &args[0] {
+                Valor::ConexionHttp(a) => a.lock().map_err(|_| {
+                    err_builtin(
+                        CausaError::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        },
+                        linea,
+                        columna,
+                    )
+                })?,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "conexion_http".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let reason = match status {
+                200 => "OK",
+                201 => "Created",
+                204 => "No Content",
+                400 => "Bad Request",
+                404 => "Not Found",
+                500 => "Internal Server Error",
+                _ => "OK",
+            };
+            let resp = format!(
+                "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+                status, reason, content_type
+            );
+            use std::io::Write;
+            conn.stream.write_all(resp.as_bytes()).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            conn.stream.flush().ok();
+            conn.keep_alive = false;
+            Ok(Valor::Nulo)
+        }
+        "http_enviar_chunk" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let data = match &args[1] {
+                Valor::Texto(s) => s.as_bytes().to_vec(),
+                otro => format!("{}", otro).into_bytes(),
+            };
+            let mut conn = match &args[0] {
+                Valor::ConexionHttp(a) => a.lock().map_err(|_| {
+                    err_builtin(
+                        CausaError::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        },
+                        linea,
+                        columna,
+                    )
+                })?,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "conexion_http".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            use std::io::Write;
+            let head = format!("{:X}\r\n", data.len());
+            conn.stream.write_all(head.as_bytes()).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            conn.stream.write_all(&data).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            conn.stream.write_all(b"\r\n").map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            conn.stream.flush().ok();
+            Ok(Valor::Nulo)
+        }
+        "http_responder_fin" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let mut conn = match &args[0] {
+                Valor::ConexionHttp(a) => a.lock().map_err(|_| {
+                    err_builtin(
+                        CausaError::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        },
+                        linea,
+                        columna,
+                    )
+                })?,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "conexion_http".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            use std::io::Write;
+            conn.stream.write_all(b"0\r\n\r\n").map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            conn.stream.flush().ok();
+            conn.respondida = true;
+            conn.keep_alive = false;
+            HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(Valor::Nulo)
         }
         "http_metricas" => {
