@@ -729,28 +729,53 @@ impl MaquinaVirtual {
                         });
                     }
                 };
-                let timeout_ms = match &args[1] {
-                    Valor::Entero(n) if *n >= 0 => *n as u64,
+                let mut timeout_ms: u64 = 30000;
+                let mut max_body_bytes: usize = 1024 * 1024;
+                let mut read_timeout_ms: u64 = 5000;
+                let mut max_header_bytes: usize = 16 * 1024;
+                let mut max_headers: usize = 100;
+                match &args[1] {
+                    Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
+                    Valor::Objeto(m) => {
+                        if let Some(Valor::Entero(n)) = m.get("timeout_ms")
+                            && *n >= 0
+                        {
+                            timeout_ms = *n as u64;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
+                            && *n > 0
+                        {
+                            max_body_bytes = *n as usize;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("read_timeout_ms")
+                            && *n > 0
+                        {
+                            read_timeout_ms = *n as u64;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
+                            && *n > 0
+                        {
+                            max_header_bytes = *n as usize;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_headers")
+                            && *n > 0
+                        {
+                            max_headers = *n as usize;
+                        }
+                    }
                     _ => {
                         return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero",
+                            esperado: "entero o mapa",
                             encontrado: "otro",
                         });
                     }
-                };
-                let max_body_bytes: usize = if args.len() == 3 {
-                    match &args[2] {
-                        Valor::Entero(n) if *n > 0 => *n as usize,
-                        _ => {
-                            return Err(ErrorVm::TipoEsperado {
-                                esperado: "entero",
-                                encontrado: "otro",
-                            });
-                        }
-                    }
-                } else {
-                    1024 * 1024
-                };
+                }
+                if args.len() == 3
+                    && let Valor::Entero(n) = &args[2]
+                    && *n > 0
+                {
+                    max_body_bytes = *n as usize;
+                }
                 listener.set_nonblocking(true).ok();
                 let inicio = std::time::Instant::now();
                 let (stream, peer, req, keep_alive, buf_extra) = loop {
@@ -773,11 +798,13 @@ impl MaquinaVirtual {
                             });
                         }
                     };
-                    match crate::evaluador::builtin_http_leer_request(
+                    match crate::evaluador::builtin_http_leer_request_cfg(
                         &mut s,
                         &p,
-                        5000,
+                        read_timeout_ms,
                         max_body_bytes,
+                        max_header_bytes,
+                        max_headers,
                         Vec::new(),
                     ) {
                         Ok((req, keep_alive, buf_extra)) => {
@@ -941,32 +968,49 @@ impl MaquinaVirtual {
                         obtenido: args.len(),
                     });
                 }
-                let timeout_ms = if args.len() >= 2 {
+                let mut timeout_ms: u64 = 5000;
+                let mut max_body_bytes: usize = 1024 * 1024;
+                let mut max_header_bytes: usize = 16 * 1024;
+                let mut max_headers: usize = 100;
+                if args.len() >= 2 {
                     match &args[1] {
-                        Valor::Entero(n) if *n >= 0 => *n as u64,
+                        Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
+                        Valor::Objeto(m) => {
+                            if let Some(Valor::Entero(n)) = m.get("timeout_ms")
+                                && *n >= 0
+                            {
+                                timeout_ms = *n as u64;
+                            }
+                            if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
+                                && *n > 0
+                            {
+                                max_body_bytes = *n as usize;
+                            }
+                            if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
+                                && *n > 0
+                            {
+                                max_header_bytes = *n as usize;
+                            }
+                            if let Some(Valor::Entero(n)) = m.get("max_headers")
+                                && *n > 0
+                            {
+                                max_headers = *n as usize;
+                            }
+                        }
                         _ => {
                             return Err(ErrorVm::TipoEsperado {
-                                esperado: "entero",
+                                esperado: "entero o mapa",
                                 encontrado: "otro",
                             });
                         }
                     }
-                } else {
-                    5000
-                };
-                let max_body_bytes: usize = if args.len() == 3 {
-                    match &args[2] {
-                        Valor::Entero(n) if *n > 0 => *n as usize,
-                        _ => {
-                            return Err(ErrorVm::TipoEsperado {
-                                esperado: "entero",
-                                encontrado: "otro",
-                            });
-                        }
-                    }
-                } else {
-                    1024 * 1024
-                };
+                }
+                if args.len() == 3
+                    && let Valor::Entero(n) = &args[2]
+                    && *n > 0
+                {
+                    max_body_bytes = *n as usize;
+                }
                 let mut conn = match &args[0] {
                     Valor::ConexionHttp(a) => a.lock().map_err(|_| ErrorVm::ErrorDeRed {
                         url: "<conexion_http>".into(),
@@ -991,11 +1035,13 @@ impl MaquinaVirtual {
                 }
                 let peer = conn.peer.clone();
                 let extra = std::mem::take(&mut conn.buf_extra);
-                match crate::evaluador::builtin_http_leer_request(
+                match crate::evaluador::builtin_http_leer_request_cfg(
                     &mut conn.stream,
                     &peer,
                     timeout_ms,
                     max_body_bytes,
+                    max_header_bytes,
+                    max_headers,
                     extra,
                 ) {
                     Ok((req, keep_alive, next_extra)) => {

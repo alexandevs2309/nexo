@@ -6662,23 +6662,54 @@ fn evaluar_builtin(
                     ));
                 }
             };
-            let timeout_ms = match &args[1] {
-                Valor::Entero(n) if *n >= 0 => *n as u64,
+            let mut timeout_ms: u64 = 30000;
+            let mut max_body_bytes: usize = 1024 * 1024;
+            let mut read_timeout_ms: u64 = 5000;
+            let mut max_header_bytes: usize = 16 * 1024;
+            let mut max_headers: usize = 100;
+            match &args[1] {
+                Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
+                Valor::Objeto(m) => {
+                    if let Some(Valor::Entero(n)) = m.get("timeout_ms")
+                        && *n >= 0
+                    {
+                        timeout_ms = *n as u64;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
+                        && *n > 0
+                    {
+                        max_body_bytes = *n as usize;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("read_timeout_ms")
+                        && *n > 0
+                    {
+                        read_timeout_ms = *n as u64;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
+                        && *n > 0
+                    {
+                        max_header_bytes = *n as usize;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_headers")
+                        && *n > 0
+                    {
+                        max_headers = *n as usize;
+                    }
+                }
                 otro => {
                     return Err(err_builtin(
                         CausaError::AsignacionIncompatible {
-                            esperado: "entero (ms >= 0)".to_string(),
+                            esperado: "entero o mapa".to_string(),
                             obtenido: otro.nombre_tipo().to_string(),
                         },
                         linea,
                         columna,
                     ));
                 }
-            };
-
-            let max_body_bytes: usize = if args.len() == 3 {
+            }
+            if args.len() == 3 {
                 match &args[2] {
-                    Valor::Entero(n) if *n > 0 => *n as usize,
+                    Valor::Entero(n) if *n > 0 => max_body_bytes = *n as usize,
                     otro => {
                         return Err(err_builtin(
                             CausaError::AsignacionIncompatible {
@@ -6690,9 +6721,7 @@ fn evaluar_builtin(
                         ));
                     }
                 }
-            } else {
-                1024 * 1024
-            };
+            }
             listener.set_nonblocking(true).ok();
             let inicio = std::time::Instant::now();
             let (stream, peer, req, keep_alive, buf_extra) = loop {
@@ -6723,7 +6752,15 @@ fn evaluar_builtin(
                         ));
                     }
                 };
-                match builtin_http_leer_request(&mut s, &p, 5000, max_body_bytes, Vec::new()) {
+                match builtin_http_leer_request_cfg(
+                    &mut s,
+                    &p,
+                    read_timeout_ms,
+                    max_body_bytes,
+                    max_header_bytes,
+                    max_headers,
+                    Vec::new(),
+                ) {
                     Ok((req, keep_alive, buf_extra)) => {
                         break (s, p, req, keep_alive, buf_extra);
                     }
@@ -6917,13 +6954,39 @@ fn evaluar_builtin(
                     columna,
                 ));
             }
-            let timeout_ms = if args.len() >= 2 {
+            let mut timeout_ms: u64 = 5000;
+            let mut max_body_bytes: usize = 1024 * 1024;
+            let mut max_header_bytes: usize = 16 * 1024;
+            let mut max_headers: usize = 100;
+            if args.len() >= 2 {
                 match &args[1] {
-                    Valor::Entero(n) if *n >= 0 => *n as u64,
+                    Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
+                    Valor::Objeto(m) => {
+                        if let Some(Valor::Entero(n)) = m.get("timeout_ms")
+                            && *n >= 0
+                        {
+                            timeout_ms = *n as u64;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
+                            && *n > 0
+                        {
+                            max_body_bytes = *n as usize;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
+                            && *n > 0
+                        {
+                            max_header_bytes = *n as usize;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_headers")
+                            && *n > 0
+                        {
+                            max_headers = *n as usize;
+                        }
+                    }
                     otro => {
                         return Err(err_builtin(
                             CausaError::AsignacionIncompatible {
-                                esperado: "entero".to_string(),
+                                esperado: "entero o mapa".to_string(),
                                 obtenido: otro.nombre_tipo().to_string(),
                             },
                             linea,
@@ -6931,12 +6994,10 @@ fn evaluar_builtin(
                         ));
                     }
                 }
-            } else {
-                5000
-            };
-            let max_body_bytes: usize = if args.len() == 3 {
+            }
+            if args.len() == 3 {
                 match &args[2] {
-                    Valor::Entero(n) if *n > 0 => *n as usize,
+                    Valor::Entero(n) if *n > 0 => max_body_bytes = *n as usize,
                     otro => {
                         return Err(err_builtin(
                             CausaError::AsignacionIncompatible {
@@ -6948,9 +7009,7 @@ fn evaluar_builtin(
                         ));
                     }
                 }
-            } else {
-                1024 * 1024
-            };
+            }
             let mut conn = match &args[0] {
                 Valor::ConexionHttp(arc) => arc.lock().map_err(|_| {
                     err_builtin(
@@ -6989,11 +7048,13 @@ fn evaluar_builtin(
             }
             let peer = conn.peer.clone();
             let extra = std::mem::take(&mut conn.buf_extra);
-            let read_res = builtin_http_leer_request(
+            let read_res = builtin_http_leer_request_cfg(
                 &mut conn.stream,
                 &peer,
                 timeout_ms,
                 max_body_bytes,
+                max_header_bytes,
+                max_headers,
                 extra,
             );
             match read_res {
