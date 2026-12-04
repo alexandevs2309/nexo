@@ -121,6 +121,8 @@ pub struct ConexionHttpInterno {
     pub peer: String,
     pub req: Option<HttpReqInterno>,
     pub respondida: bool,
+    pub keep_alive: bool,
+    pub buf_extra: Vec<u8>,
 }
 
 impl Clone for Valor {

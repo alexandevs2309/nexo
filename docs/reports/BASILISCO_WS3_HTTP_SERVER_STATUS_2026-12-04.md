@@ -16,7 +16,8 @@ Builtins en TW+VM: `http_escuchar`, `http_aceptar`, `http_responder`, `http_cerr
 - Headers: token RFC, máx 100, máx 8KB/línea, bloque >16KB o buffer 64KB => `431/400`.
 - Body: `Content-Length` > 1MB => `413`; `Transfer-Encoding: chunked` => `501`.
 - Timeout lectura headers => `408`. Conexión malformada/incompleta => `400` y server reintenta accept.
-- Respuesta: `Connection: close`, `Content-Length` auto si falta.
+- Respuesta: `Connection: close` siempre (decisión P0: keep-alive no implementado; semántica explícita), `Content-Length` auto si falta.
+- `http_aceptar` soporta `max_body_bytes` opcional (3er arg).
 
 ## Evidencia local
 
@@ -24,11 +25,11 @@ Builtins en TW+VM: `http_escuchar`, `http_aceptar`, `http_responder`, `http_cerr
 - `cargo fmt --check` PASS
 - `cargo clippy --all-targets --all-features -- -D warnings` PASS
 - `cargo test --test diferencial_vm` PASS (154 passed, 0 failed)
-- `cargo test --test http_server_ws3 -- --test-threads=1` PASS (14 passed, 0 failed; incluye 400/408/413/414/431/501, TW, resiliencia fuzz smoke, carga 50 req secuencial, concurrencia por tareas)
+- `cargo test --test http_server_ws3 -- --test-threads=1` PASS (15 passed, 0 failed; incluye 400/408/413/414/431/501, TW, resiliencia fuzz smoke, carga 50 req secuencial, concurrencia por tareas, límite body configurable)
 
 ## Límites / no reclamado
 
 - No TLS, HTTP/2, keep-alive, chunked, multipart, streaming, websocket.
-- Concurrencia: soportada vía `iniciar_tarea("handler", conn)` (hilos). Sin pool/límite global de workers ni async productivo.
+- Concurrencia: soportada vía `iniciar_tarea("handler", conn)` (hilos). Pool/backpressure: pendiente en runtime (patrón por canal posible, sin builtin dedicado).
 - Sin fuzzing cargo-fuzz/afl; sin benchmark formal publicado; sin certificación multiplataforma.
 - No registry productivo / D3 completo / D2 certificado. No modificar governance files.

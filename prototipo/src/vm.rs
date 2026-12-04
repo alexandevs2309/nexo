@@ -708,7 +708,7 @@ impl MaquinaVirtual {
             let max_body_bytes: usize = if args.len() == 3 { match &args[2] { Valor::Entero(n) if *n > 0 => *n as usize, _=> return Err(ErrorVm::TipoEsperado { esperado:"entero", encontrado:"otro" }) } } else { 1024 * 1024 };
             listener.set_nonblocking(true).ok();
             let inicio = std::time::Instant::now();
-            let (stream, peer, req) = loop {
+            let (stream, peer, req, keep_alive, buf_extra) = loop {
                 if inicio.elapsed().as_millis() as u64 >= timeout_ms {
                     return Err(ErrorVm::ErrorDeRed { url: addr.clone(), detalle:"timeout esperando conexión".into() });
                 }
@@ -812,12 +812,15 @@ impl MaquinaVirtual {
                     let _ = s.flush();
                     continue;
                 }
-                if body_bytes.len() > content_length { body_bytes.truncate(content_length); }
+                let buf_extra = if body_bytes.len() > content_length { body_bytes.split_off(content_length) } else { Vec::new() };
                 let body = String::from_utf8_lossy(&body_bytes).to_string();
+                let version_l = version.to_uppercase();
+                let conn_header = headers.iter().find(|(k,_)| k.eq_ignore_ascii_case("connection")).map(|(_,v)| v.to_lowercase()).unwrap_or_default();
+                let keep_alive = if version_l == "HTTP/1.1" { conn_header != "close" } else { conn_header == "keep-alive" };
                 let req = crate::valor::HttpReqInterno { metodo, ruta, version, headers, body };
-                break (s, p, req);
+                break (s, p, req, keep_alive, buf_extra);
             };
-            Ok(Valor::ConexionHttp(std::sync::Arc::new(std::sync::Mutex::new(crate::valor::ConexionHttpInterno { stream, peer, req: Some(req), respondida:false }))))
+            Ok(Valor::ConexionHttp(std::sync::Arc::new(std::sync::Mutex::new(crate::valor::ConexionHttpInterno { stream, peer, req: Some(req), respondida:false, keep_alive, buf_extra }))))
         }));
         self.registrar_nativo(
             "http_responder",
@@ -906,13 +909,21 @@ impl MaquinaVirtual {
                 let has_cl = resp_headers
                     .iter()
                     .any(|(k, _)| k.eq_ignore_ascii_case("content-length"));
+                let wants_close = resp_headers.iter().any(|(k, v)| {
+                    k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
+                });
+                let keep_alive = conn.keep_alive && !wants_close;
                 if !has_ct {
                     resp.push_str("Content-Type: text/plain; charset=utf-8\r\n");
                 }
                 if !has_cl {
                     resp.push_str(&format!("Content-Length: {}\r\n", body.len()));
                 }
-                resp.push_str("Connection: close\r\n");
+                if keep_alive {
+                    resp.push_str("Connection: keep-alive\r\n");
+                } else {
+                    resp.push_str("Connection: close\r\n");
+                }
                 for (k, v) in &resp_headers {
                     resp.push_str(&format!("{}: {}\r\n", k, v));
                 }
@@ -927,6 +938,7 @@ impl MaquinaVirtual {
                     })?;
                 conn.stream.flush().ok();
                 conn.respondida = true;
+                conn.keep_alive = keep_alive;
                 Ok(Valor::Nulo)
             }),
         );
