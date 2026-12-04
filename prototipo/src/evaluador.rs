@@ -5581,6 +5581,7 @@ pub(crate) fn builtin_http_aceptar_simple_cfg_tls(
 pub(crate) fn cargar_tls_server_config(
     cert_path: &str,
     key_path: &str,
+    ca_path: Option<&str>,
 ) -> Result<std::sync::Arc<rustls::ServerConfig>, String> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let cert_bytes = std::fs::read(cert_path).map_err(|e| format!("no se pudo leer cert: {e}"))?;
@@ -5591,10 +5592,30 @@ pub(crate) fn cargar_tls_server_config(
     let key = rustls_pemfile::private_key(&mut &key_bytes[..])
         .map_err(|e| format!("key PEM inválida: {e}"))?
         .ok_or_else(|| "no se encontró private key en PEM".to_string())?;
-    let config = rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        .map_err(|e| format!("config TLS inválida: {e}"))?;
+    let builder = rustls::ServerConfig::builder();
+    let config = if let Some(ca) = ca_path {
+        let ca_bytes = std::fs::read(ca).map_err(|e| format!("no se pudo leer CA: {e}"))?;
+        let mut roots = rustls::RootCertStore::empty();
+        let mut cur = std::io::Cursor::new(ca_bytes);
+        for cert in rustls_pemfile::certs(&mut cur)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("CA PEM inválida: {e}"))?
+        {
+            roots.add(cert).map_err(|e| format!("CA inválida: {e}"))?;
+        }
+        let verifier = rustls::server::WebPkiClientVerifier::builder(std::sync::Arc::new(roots))
+            .build()
+            .map_err(|e| format!("verificador mTLS inválido: {e}"))?;
+        builder
+            .with_client_cert_verifier(verifier)
+            .with_single_cert(certs, key)
+            .map_err(|e| format!("config TLS inválida: {e}"))?
+    } else {
+        builder
+            .with_no_client_auth()
+            .with_single_cert(certs, key)
+            .map_err(|e| format!("config TLS inválida: {e}"))?
+    };
     Ok(std::sync::Arc::new(config))
 }
 
@@ -6818,16 +6839,17 @@ fn evaluar_builtin(
                     ));
                 }
             };
-            let tls_cfg = cargar_tls_server_config(&cert_path, &key_path).map_err(|detalle| {
-                err_builtin(
-                    CausaError::ErrorDeRed {
-                        url: cert_path.clone(),
-                        detalle,
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
+            let tls_cfg =
+                cargar_tls_server_config(&cert_path, &key_path, None).map_err(|detalle| {
+                    err_builtin(
+                        CausaError::ErrorDeRed {
+                            url: cert_path.clone(),
+                            detalle,
+                        },
+                        linea,
+                        columna,
+                    )
+                })?;
             let addr = format!("{}:{}", host, puerto);
             let listener = std::net::TcpListener::bind(&addr).map_err(|e| {
                 err_builtin(

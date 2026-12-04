@@ -748,11 +748,12 @@ impl MaquinaVirtual {
                         });
                     }
                 };
-                let tls_cfg = crate::evaluador::cargar_tls_server_config(&cert_path, &key_path)
-                    .map_err(|detalle| ErrorVm::ErrorDeRed {
-                        url: cert_path.clone(),
-                        detalle,
-                    })?;
+                let tls_cfg =
+                    crate::evaluador::cargar_tls_server_config(&cert_path, &key_path, None)
+                        .map_err(|detalle| ErrorVm::ErrorDeRed {
+                            url: cert_path.clone(),
+                            detalle,
+                        })?;
                 let addr = format!("{}:{}", host, puerto);
                 let listener =
                     std::net::TcpListener::bind(&addr).map_err(|e| ErrorVm::ErrorDeRed {
