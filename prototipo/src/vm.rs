@@ -960,6 +960,30 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo(
+            "http_responder_chunked",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 4 { return Err(ErrorVm::FirmaInvalida { funcion: "http_responder_chunked".into(), esperado: 4, obtenido: args.len() }); }
+                let status = match &args[1] { Valor::Entero(n)=> *n as u16, _ => 200 };
+                let content_type = match &args[2] { Valor::Texto(s) if !s.is_empty() => s.clone(), _ => "text/plain; charset=utf-8".to_string() };
+                let body = match &args[3] { Valor::Texto(s)=>s.clone(), otro => format!("{}", otro) };
+                let mut conn = match &args[0] { Valor::ConexionHttp(a)=> a.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<conexion_http>".into(), detalle:"mutex envenenado".into() })?, _=> return Err(ErrorVm::TipoEsperado { esperado:"conexion_http", encontrado:"otro" }) };
+                let reason = match status { 200=>"OK",404=>"Not Found",500=>"Internal Server Error", _=>"OK" };
+                let resp = format!("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n", status, reason, content_type);
+                use std::io::Write;
+                conn.stream.write_all(resp.as_bytes()).map_err(|e| ErrorVm::ErrorDeRed { url: conn.peer.clone(), detalle: e.to_string() })?;
+                let bytes = body.as_bytes();
+                let chunk = format!("{:X}\r\n", bytes.len());
+                conn.stream.write_all(chunk.as_bytes()).ok();
+                conn.stream.write_all(bytes).ok();
+                conn.stream.write_all(b"\r\n0\r\n\r\n").ok();
+                conn.stream.flush().ok();
+                conn.respondida = true;
+                conn.keep_alive = false;
+                crate::evaluador::http_metric_inc_responses();
+                Ok(Valor::Nulo)
+            }),
+        );
+        self.registrar_nativo(
             "http_metricas",
             std::sync::Arc::new(|_args: &[Valor]| {
                 let mut m = std::collections::BTreeMap::new();

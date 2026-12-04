@@ -5480,6 +5480,7 @@ pub(crate) fn builtin_http_aceptar_simple_cfg(
                 )));
             }
             Err(err) => {
+                HTTP_ERRORS_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 use std::io::Write;
                 let _ = s.write_all(err.status_line);
                 let _ = s.flush();
