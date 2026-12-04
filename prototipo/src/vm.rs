@@ -1228,9 +1228,9 @@ impl MaquinaVirtual {
                     Valor::Entero(n) => *n as u16,
                     _ => 200,
                 };
-                let content_type = match &args[2] {
-                    Valor::Texto(s) if !s.is_empty() => s.clone(),
-                    _ => "application/octet-stream".to_string(),
+                let content_type_in = match &args[2] {
+                    Valor::Texto(s) => s.clone(),
+                    _ => String::new(),
                 };
                 let ruta = match &args[3] {
                     Valor::Texto(s) => s.clone(),
@@ -1240,6 +1240,36 @@ impl MaquinaVirtual {
                             encontrado: "otro",
                         });
                     }
+                };
+                if ruta.contains("..") || ruta.contains('\0') {
+                    return Err(ErrorVm::ErrorDeRed {
+                        url: ruta.clone(),
+                        detalle: "ruta de archivo no permitida".into(),
+                    });
+                }
+                let content_type = if content_type_in.is_empty() || content_type_in == "auto" {
+                    let lower = ruta.to_lowercase();
+                    if lower.ends_with(".html") || lower.ends_with(".htm") {
+                        "text/html; charset=utf-8".to_string()
+                    } else if lower.ends_with(".css") {
+                        "text/css; charset=utf-8".to_string()
+                    } else if lower.ends_with(".js") {
+                        "application/javascript; charset=utf-8".to_string()
+                    } else if lower.ends_with(".json") {
+                        "application/json; charset=utf-8".to_string()
+                    } else if lower.ends_with(".txt") {
+                        "text/plain; charset=utf-8".to_string()
+                    } else if lower.ends_with(".svg") {
+                        "image/svg+xml".to_string()
+                    } else if lower.ends_with(".png") {
+                        "image/png".to_string()
+                    } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+                        "image/jpeg".to_string()
+                    } else {
+                        "application/octet-stream".to_string()
+                    }
+                } else {
+                    content_type_in
                 };
                 let bytes = std::fs::read(&ruta).map_err(|e| ErrorVm::ErrorDeRed {
                     url: ruta.clone(),
