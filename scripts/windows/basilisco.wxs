@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="BASILISCO"
+    Manufacturer="BASILISCO Contributors"
+    Version="$(var.Version)"
+    UpgradeCode="939a297c-4c1d-40b2-b24f-582c188aac0b"
+    Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Basilisco">
+        <Directory Id="BinFolder" Name="bin" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="BASILISCO CLI" Level="1">
+      <ComponentGroupRef Id="BasiliscoComponents" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="BasiliscoComponents" Directory="BinFolder">
+      <Component Id="cmpBasiliscoExe" Guid="*">
+        <File Id="filBasiliscoExe" Source="$(var.SourceDir)\basilisco.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="cmpBskExe" Guid="*">
+        <File Id="filBskExe" Source="$(var.SourceDir)\bsk.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="cmpPath" Guid="*">
+        <Environment Id="PathEntry" Name="PATH" Value="[BinFolder]" Permanent="no" Part="last" Action="set" System="yes" />
+        <RegistryValue Root="HKLM" Key="Software\Basilisco" Name="PathSet" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

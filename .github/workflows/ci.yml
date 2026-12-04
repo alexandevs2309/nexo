@@ -209,6 +209,13 @@ jobs:
           & $exe.FullName --version
           $bsk = Get-ChildItem -Path $tmp -Recurse -Filter bsk.exe | Select-Object -First 1
           & $bsk.FullName --version
+      - name: Empaquetar MSI (Windows, preview no certificante)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path prototipo/Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $src = (Get-ChildItem dist/basilisco-*-windows-*/bin -Directory | Select-Object -First 1).FullName
+          ./scripts/package-windows-msi.ps1 -Version $version -SourceDir $src -OutDir dist
       - name: Subir artefacto
         uses: actions/upload-artifact@v4
         with:
