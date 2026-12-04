@@ -3763,7 +3763,7 @@ impl MaquinaVirtual {
                 }
                 *count += 1;
             }
-            let conn = crate::evaluador::builtin_http_aceptar_simple_cfg_tls(
+            let conn = match crate::evaluador::builtin_http_aceptar_simple_cfg_tls(
                 &listener,
                 &addr,
                 timeout_ms,
@@ -3772,17 +3772,22 @@ impl MaquinaVirtual {
                 max_header_bytes,
                 max_headers,
                 _tls_cfg.clone(),
-            )
-            .map_err(|e| {
-                let (lock, cv) = &*sem;
-                let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
-                *count = count.saturating_sub(1);
-                cv.notify_one();
-                ErrorVm::ErrorDeRed {
-                    url: addr.clone(),
-                    detalle: e,
+            ) {
+                Ok(c) => c,
+                Err(e) => {
+                    let (lock, cv) = &*sem;
+                    let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    *count = count.saturating_sub(1);
+                    cv.notify_one();
+                    if e == "timeout esperando conexión" {
+                        continue;
+                    }
+                    return Err(ErrorVm::ErrorDeRed {
+                        url: addr.clone(),
+                        detalle: e,
+                    });
                 }
-            })?;
+            };
             let prog = programa.clone();
             let gl = globals.clone();
             let sal = std::sync::Arc::clone(&salida);

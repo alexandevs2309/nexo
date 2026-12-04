@@ -8311,6 +8311,9 @@ fn evaluar_builtin(
                         let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
                         *count = count.saturating_sub(1);
                         cv.notify_one();
+                        if e == "timeout esperando conexión" {
+                            continue;
+                        }
                         return Err(err_builtin(
                             CausaError::ErrorDeRed {
                                 url: addr.clone(),
