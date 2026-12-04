@@ -5126,6 +5126,10 @@ static HTTP_REQUESTS_TOTAL: std::sync::atomic::AtomicU64 = std::sync::atomic::At
 static HTTP_RESPONSES_TOTAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static HTTP_ERRORS_TOTAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static HTTP_ACTIVE_CONNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static HTTP_STATUS_2XX: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static HTTP_STATUS_4XX: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static HTTP_STATUS_5XX: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static HTTP_BYTES_OUT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(crate) fn http_metric_requests_total() -> u64 {
     HTTP_REQUESTS_TOTAL.load(std::sync::atomic::Ordering::Relaxed)
@@ -5141,6 +5145,33 @@ pub(crate) fn http_metric_active_conns() -> u64 {
 }
 pub(crate) fn http_metric_inc_responses() {
     HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+pub(crate) fn http_metric_inc_status(status: u16, bytes_out: u64) {
+    match status {
+        200..=299 => {
+            HTTP_STATUS_2XX.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        400..=499 => {
+            HTTP_STATUS_4XX.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        500..=599 => {
+            HTTP_STATUS_5XX.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        _ => {}
+    }
+    HTTP_BYTES_OUT.fetch_add(bytes_out, std::sync::atomic::Ordering::Relaxed);
+}
+pub(crate) fn http_metric_status_2xx() -> u64 {
+    HTTP_STATUS_2XX.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub(crate) fn http_metric_status_4xx() -> u64 {
+    HTTP_STATUS_4XX.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub(crate) fn http_metric_status_5xx() -> u64 {
+    HTTP_STATUS_5XX.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub(crate) fn http_metric_bytes_out() -> u64 {
+    HTTP_BYTES_OUT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 #[allow(dead_code)]
@@ -7159,6 +7190,13 @@ fn evaluar_builtin(
             conn.respondida = true;
             conn.keep_alive = keep_alive;
             HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            http_metric_inc_status(status, body.len() as u64);
+            eprintln!(
+                "[basilisco-http] response status={} bytes={} peer={}",
+                status,
+                body.len(),
+                conn.peer
+            );
             Ok(Valor::Nulo)
         }
         "http_responder_archivo" => {
@@ -7282,6 +7320,14 @@ fn evaluar_builtin(
             conn.stream.flush().ok();
             conn.respondida = true;
             HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            http_metric_inc_status(status, bytes.len() as u64);
+            eprintln!(
+                "[basilisco-http] response status={} bytes={} peer={} file={}",
+                status,
+                bytes.len(),
+                conn.peer,
+                ruta
+            );
             Ok(Valor::Nulo)
         }
         "http_responder_chunked" => {
@@ -7360,6 +7406,13 @@ fn evaluar_builtin(
             conn.respondida = true;
             conn.keep_alive = false;
             HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            http_metric_inc_status(status, body.as_bytes().len() as u64);
+            eprintln!(
+                "[basilisco-http] response status={} bytes={} peer={} chunked=1",
+                status,
+                body.as_bytes().len(),
+                conn.peer
+            );
             Ok(Valor::Nulo)
         }
         "http_metricas" => {
@@ -7384,6 +7437,22 @@ fn evaluar_builtin(
             m.insert(
                 "active_connections".to_string(),
                 Valor::Entero(HTTP_ACTIVE_CONNS.load(std::sync::atomic::Ordering::Relaxed) as i64),
+            );
+            m.insert(
+                "status_2xx".to_string(),
+                Valor::Entero(HTTP_STATUS_2XX.load(std::sync::atomic::Ordering::Relaxed) as i64),
+            );
+            m.insert(
+                "status_4xx".to_string(),
+                Valor::Entero(HTTP_STATUS_4XX.load(std::sync::atomic::Ordering::Relaxed) as i64),
+            );
+            m.insert(
+                "status_5xx".to_string(),
+                Valor::Entero(HTTP_STATUS_5XX.load(std::sync::atomic::Ordering::Relaxed) as i64),
+            );
+            m.insert(
+                "bytes_out".to_string(),
+                Valor::Entero(HTTP_BYTES_OUT.load(std::sync::atomic::Ordering::Relaxed) as i64),
             );
             Ok(Valor::Objeto(m))
         }

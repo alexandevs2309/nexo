@@ -1096,6 +1096,22 @@ impl MaquinaVirtual {
                     "active_connections".to_string(),
                     Valor::Entero(crate::evaluador::http_metric_active_conns() as i64),
                 );
+                m.insert(
+                    "status_2xx".to_string(),
+                    Valor::Entero(crate::evaluador::http_metric_status_2xx() as i64),
+                );
+                m.insert(
+                    "status_4xx".to_string(),
+                    Valor::Entero(crate::evaluador::http_metric_status_4xx() as i64),
+                );
+                m.insert(
+                    "status_5xx".to_string(),
+                    Valor::Entero(crate::evaluador::http_metric_status_5xx() as i64),
+                );
+                m.insert(
+                    "bytes_out".to_string(),
+                    Valor::Entero(crate::evaluador::http_metric_bytes_out() as i64),
+                );
                 Ok(Valor::Objeto(m))
             }),
         );
