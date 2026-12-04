@@ -26,6 +26,10 @@ path = "src/bin/bsk.rs"
 name = "basilisco-registry"
 path = "src/bin/basilisco-registry.rs"
 
+[[bin]]
+name = "basilisco-playground"
+path = "src/bin/basilisco-playground.rs"
+
 [dependencies]
 base64 = "0.22"
 ed25519-dalek = "3.0"

@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: basilisco-playground-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.playground
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 8787
