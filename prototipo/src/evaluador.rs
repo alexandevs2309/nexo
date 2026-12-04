@@ -686,6 +686,7 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "http_req_query",
     "http_req_path",
     "http_servir",
+    "http_siguiente",
 ];
 
 impl CausaError {
@@ -5109,7 +5110,258 @@ fn es_builtin(nombre: &str) -> bool {
             | "http_req_query"
             | "http_req_path"
             | "http_servir"
+            | "http_siguiente"
     )
+}
+
+#[allow(dead_code)]
+pub(crate) struct HttpParseError {
+    pub detail: String,
+    pub status_line: &'static [u8],
+}
+
+pub(crate) fn builtin_http_leer_request(
+    stream: &mut std::net::TcpStream,
+    _peer: &str,
+    timeout_ms: u64,
+    max_body_bytes: usize,
+    buf_extra: Vec<u8>,
+) -> Result<(crate::valor::HttpReqInterno, bool, Vec<u8>), HttpParseError> {
+    stream.set_nonblocking(false).ok();
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(timeout_ms.min(5000))));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(5000)));
+    use std::io::Read;
+    let mut buf = buf_extra;
+    let mut tmp = [0u8; 1024];
+    let mut header_end = None;
+    let mut read_err = false;
+    let mut timed_out = false;
+    let mut saw_eof = false;
+    let mut total_read: usize = 0;
+    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+        header_end = Some(pos + 4);
+    }
+    while header_end.is_none() && buf.len() < 64 * 1024 {
+        let n = match stream.read(&mut tmp) {
+            Ok(0) => {
+                saw_eof = true;
+                break;
+            }
+            Ok(n) => n,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut =>
+            {
+                timed_out = true;
+                break;
+            }
+            Err(_) => {
+                read_err = true;
+                break;
+            }
+        };
+        total_read += n;
+        buf.extend_from_slice(&tmp[..n]);
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            header_end = Some(pos + 4);
+        }
+    }
+    if read_err || header_end.is_none() {
+        let (detail, status_line): (&str, &'static [u8]) = if buf.len() >= 64 * 1024 {
+            ("headers demasiado grandes", b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        } else if timed_out {
+            (
+                "timeout leyendo request",
+                b"HTTP/1.1 408 Request Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+        } else if saw_eof && total_read == 0 && buf.is_empty() {
+            ("conexion cerrada", b"")
+        } else {
+            (
+                "request HTTP inválida o incompleta",
+                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+        };
+        return Err(HttpParseError {
+            detail: detail.into(),
+            status_line,
+        });
+    }
+    let hend = header_end.unwrap();
+    if hend > 16 * 1024 {
+        return Err(HttpParseError { detail: String::new(), status_line: b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" });
+    }
+    let head = String::from_utf8_lossy(&buf[..hend]).to_string();
+    let mut lines = head.split("\r\n");
+    let req_line = lines.next().unwrap_or("");
+    let mut parts = req_line.split_whitespace();
+    let metodo = parts.next().unwrap_or("").to_string();
+    let ruta = parts.next().unwrap_or("").to_string();
+    let version = parts.next().unwrap_or("").to_string();
+    let extra = parts.next();
+    let metodo_ok = !metodo.is_empty()
+        && metodo
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
+    let ruta_ok = !ruta.is_empty() && (ruta.starts_with('/') || ruta == "*") && ruta.len() <= 8192;
+    let version_ok = version == "HTTP/1.1" || version == "HTTP/1.0";
+    if !metodo_ok || !ruta_ok || !version_ok || extra.is_some() {
+        let status: &'static [u8] = if ruta.len() > 8192 {
+            b"HTTP/1.1 414 URI Too Long\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        } else {
+            b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        };
+        return Err(HttpParseError {
+            detail: "request line inválida".into(),
+            status_line: status,
+        });
+    }
+    let mut headers = Vec::new();
+    let mut content_length: usize = 0;
+    let mut bad_header = false;
+    let mut too_many_headers = false;
+    let mut unsupported_te = false;
+    for l in lines {
+        if l.is_empty() {
+            break;
+        }
+        if l.len() > 8192 {
+            bad_header = true;
+            break;
+        }
+        if let Some((k, v)) = l.split_once(':') {
+            let k = k.trim().to_string();
+            let v = v.trim().to_string();
+            let token_ok = !k.is_empty()
+                && k.chars().all(|c| {
+                    c.is_ascii_alphanumeric()
+                        || matches!(
+                            c,
+                            '!' | '#'
+                                | '$'
+                                | '%'
+                                | '&'
+                                | '\''
+                                | '*'
+                                | '+'
+                                | '-'
+                                | '.'
+                                | '^'
+                                | '_'
+                                | '`'
+                                | '|'
+                                | '~'
+                        )
+                });
+            if !token_ok || v.chars().any(|c| c == '\r' || c == '\n') {
+                bad_header = true;
+                break;
+            }
+            if k.eq_ignore_ascii_case("content-length") {
+                content_length = v.trim().parse::<usize>().unwrap_or(usize::MAX);
+            }
+            if k.eq_ignore_ascii_case("transfer-encoding") && v.to_lowercase().contains("chunked") {
+                unsupported_te = true;
+            }
+            headers.push((k, v));
+            if headers.len() > 100 {
+                too_many_headers = true;
+                break;
+            }
+        } else {
+            bad_header = true;
+            break;
+        }
+    }
+    if too_many_headers {
+        return Err(HttpParseError { detail: String::new(), status_line: b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" });
+    }
+    if bad_header {
+        return Err(HttpParseError {
+            detail: "header inválido".into(),
+            status_line:
+                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        });
+    }
+    if unsupported_te {
+        return Err(HttpParseError {
+            detail: "transfer-encoding chunked no soportado".into(),
+            status_line:
+                b"HTTP/1.1 501 Not Implemented\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        });
+    }
+    if content_length > max_body_bytes {
+        return Err(HttpParseError {
+            detail: "body excede límite".into(),
+            status_line:
+                b"HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        });
+    }
+    let mut body_bytes = buf[hend..].to_vec();
+    let mut tmp2 = [0u8; 1024];
+    let mut body_err = false;
+    let mut body_timeout = false;
+    while body_bytes.len() < content_length {
+        let n = match stream.read(&mut tmp2) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut =>
+            {
+                body_timeout = true;
+                break;
+            }
+            Err(_) => {
+                body_err = true;
+                break;
+            }
+        };
+        body_bytes.extend_from_slice(&tmp2[..n]);
+        if body_bytes.len() > max_body_bytes {
+            body_err = true;
+            break;
+        }
+    }
+    if body_err || body_bytes.len() < content_length {
+        let status: &'static [u8] = if body_timeout {
+            b"HTTP/1.1 408 Request Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        } else {
+            b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        };
+        return Err(HttpParseError {
+            detail: "body incompleto o inválido".into(),
+            status_line: status,
+        });
+    }
+    let next_extra = if body_bytes.len() > content_length {
+        body_bytes.split_off(content_length)
+    } else {
+        Vec::new()
+    };
+    let body = String::from_utf8_lossy(&body_bytes).to_string();
+    let version_l = version.to_uppercase();
+    let conn_header = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("connection"))
+        .map(|(_, v)| v.to_lowercase())
+        .unwrap_or_default();
+    let keep_alive = if version_l == "HTTP/1.1" {
+        conn_header != "close"
+    } else {
+        conn_header == "keep-alive"
+    };
+    Ok((
+        crate::valor::HttpReqInterno {
+            metodo,
+            ruta,
+            version,
+            headers,
+            body,
+        },
+        keep_alive,
+        next_extra,
+    ))
 }
 
 pub(crate) fn builtin_http_aceptar_simple(
@@ -5132,234 +5384,26 @@ pub(crate) fn builtin_http_aceptar_simple(
             }
             Err(e) => return Err(e.to_string()),
         };
-        s.set_nonblocking(false).ok();
-        let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(5000)));
-        let _ = s.set_write_timeout(Some(std::time::Duration::from_millis(5000)));
-        use std::io::Read;
-        let mut buf = Vec::new();
-        let mut tmp = [0u8; 1024];
-        let mut header_end = None;
-        let mut read_err = false;
-        let mut timed_out = false;
-        while header_end.is_none() && buf.len() < 64 * 1024 {
-            let n = match s.read(&mut tmp) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(e)
-                    if e.kind() == std::io::ErrorKind::WouldBlock
-                        || e.kind() == std::io::ErrorKind::TimedOut =>
-                {
-                    timed_out = true;
-                    break;
-                }
-                Err(_) => {
-                    read_err = true;
-                    break;
-                }
-            };
-            buf.extend_from_slice(&tmp[..n]);
-            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                header_end = Some(pos + 4);
+        match builtin_http_leer_request(&mut s, &p, 5000, max_body_bytes, Vec::new()) {
+            Ok((req, keep_alive, buf_extra)) => {
+                return Ok(Valor::ConexionHttp(std::sync::Arc::new(
+                    std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
+                        stream: s,
+                        peer: p,
+                        req: Some(req),
+                        respondida: false,
+                        keep_alive,
+                        buf_extra,
+                    }),
+                )));
+            }
+            Err(err) => {
+                use std::io::Write;
+                let _ = s.write_all(err.status_line);
+                let _ = s.flush();
+                continue;
             }
         }
-        if read_err || header_end.is_none() {
-            use std::io::Write;
-            let status_line: &[u8] = if buf.len() >= 64 * 1024 {
-                b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            } else if timed_out {
-                b"HTTP/1.1 408 Request Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            } else {
-                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            };
-            let _ = s.write_all(status_line);
-            let _ = s.flush();
-            continue;
-        }
-        let hend = header_end.unwrap();
-        if hend > 16 * 1024 {
-            use std::io::Write;
-            let _=s.write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            let _ = s.flush();
-            continue;
-        }
-        let head = String::from_utf8_lossy(&buf[..hend]).to_string();
-        let mut lines = head.split("\r\n");
-        let req_line = lines.next().unwrap_or("");
-        let mut parts = req_line.split_whitespace();
-        let metodo = parts.next().unwrap_or("").to_string();
-        let ruta = parts.next().unwrap_or("").to_string();
-        let version = parts.next().unwrap_or("").to_string();
-        let extra = parts.next();
-        let metodo_ok = !metodo.is_empty()
-            && metodo
-                .chars()
-                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
-        let ruta_ok =
-            !ruta.is_empty() && (ruta.starts_with('/') || ruta == "*") && ruta.len() <= 8192;
-        let version_ok = version == "HTTP/1.1" || version == "HTTP/1.0";
-        if !metodo_ok || !ruta_ok || !version_ok || extra.is_some() {
-            use std::io::Write;
-            let _ = s.write_all(
-                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-            let _ = s.flush();
-            continue;
-        }
-        let mut headers = Vec::new();
-        let mut content_length: usize = 0;
-        let mut bad_header = false;
-        let mut too_many_headers = false;
-        let mut unsupported_te = false;
-        for l in lines {
-            if l.is_empty() {
-                break;
-            }
-            if l.len() > 8192 {
-                bad_header = true;
-                break;
-            }
-            if let Some((k, v)) = l.split_once(':') {
-                let k = k.trim().to_string();
-                let v = v.trim().to_string();
-                let token_ok = !k.is_empty()
-                    && k.chars().all(|c| {
-                        c.is_ascii_alphanumeric()
-                            || matches!(
-                                c,
-                                '!' | '#'
-                                    | '$'
-                                    | '%'
-                                    | '&'
-                                    | '\''
-                                    | '*'
-                                    | '+'
-                                    | '-'
-                                    | '.'
-                                    | '^'
-                                    | '_'
-                                    | '`'
-                                    | '|'
-                                    | '~'
-                            )
-                    });
-                if !token_ok || v.chars().any(|c| c == '\r' || c == '\n') {
-                    bad_header = true;
-                    break;
-                }
-                if k.eq_ignore_ascii_case("content-length") {
-                    content_length = v.trim().parse::<usize>().unwrap_or(usize::MAX);
-                }
-                if k.eq_ignore_ascii_case("transfer-encoding")
-                    && v.to_lowercase().contains("chunked")
-                {
-                    unsupported_te = true;
-                }
-                headers.push((k, v));
-                if headers.len() > 100 {
-                    too_many_headers = true;
-                    break;
-                }
-            } else {
-                bad_header = true;
-                break;
-            }
-        }
-        if too_many_headers {
-            use std::io::Write;
-            let _=s.write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-            let _ = s.flush();
-            continue;
-        }
-        if bad_header {
-            use std::io::Write;
-            let _ = s.write_all(
-                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-            let _ = s.flush();
-            continue;
-        }
-        if unsupported_te {
-            use std::io::Write;
-            let _ = s.write_all(
-                b"HTTP/1.1 501 Not Implemented\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-            let _ = s.flush();
-            continue;
-        }
-        if content_length > max_body_bytes {
-            use std::io::Write;
-            let _ = s.write_all(
-                b"HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-            let _ = s.flush();
-            continue;
-        }
-        let mut body_bytes = buf[hend..].to_vec();
-        let mut tmp2 = [0u8; 1024];
-        let mut body_err = false;
-        while body_bytes.len() < content_length {
-            let n = match s.read(&mut tmp2) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(e)
-                    if e.kind() == std::io::ErrorKind::WouldBlock
-                        || e.kind() == std::io::ErrorKind::TimedOut =>
-                {
-                    break;
-                }
-                Err(_) => {
-                    body_err = true;
-                    break;
-                }
-            };
-            body_bytes.extend_from_slice(&tmp2[..n]);
-            if body_bytes.len() > max_body_bytes {
-                body_err = true;
-                break;
-            }
-        }
-        if body_err {
-            use std::io::Write;
-            let _ = s.write_all(
-                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-            let _ = s.flush();
-            continue;
-        }
-        let buf_extra = if body_bytes.len() > content_length {
-            body_bytes.split_off(content_length)
-        } else {
-            Vec::new()
-        };
-        let body = String::from_utf8_lossy(&body_bytes).to_string();
-        let version_l = version.to_uppercase();
-        let conn_header = headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("connection"))
-            .map(|(_, v)| v.to_lowercase())
-            .unwrap_or_default();
-        let keep_alive = if version_l == "HTTP/1.1" {
-            conn_header != "close"
-        } else {
-            conn_header == "keep-alive"
-        };
-        let req = crate::valor::HttpReqInterno {
-            metodo,
-            ruta,
-            version,
-            headers,
-            body,
-        };
-        return Ok(Valor::ConexionHttp(std::sync::Arc::new(
-            std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
-                stream: s,
-                peer: p,
-                req: Some(req),
-                respondida: false,
-                keep_alive,
-                buf_extra,
-            }),
-        )));
     }
 }
 
@@ -6625,222 +6669,17 @@ fn evaluar_builtin(
                         ));
                     }
                 };
-                s.set_nonblocking(false).ok();
-                let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(5000)));
-                let _ = s.set_write_timeout(Some(std::time::Duration::from_millis(5000)));
-                use std::io::Read;
-                let mut buf = Vec::new();
-                let mut tmp = [0u8; 1024];
-                let mut header_end = None;
-                let mut read_err = false;
-                let mut timed_out = false;
-                while header_end.is_none() && buf.len() < 64 * 1024 {
-                    let n = match s.read(&mut tmp) {
-                        Ok(0) => break,
-                        Ok(n) => n,
-                        Err(e)
-                            if e.kind() == std::io::ErrorKind::WouldBlock
-                                || e.kind() == std::io::ErrorKind::TimedOut =>
-                        {
-                            timed_out = true;
-                            break;
-                        }
-                        Err(_) => {
-                            read_err = true;
-                            break;
-                        }
-                    };
-                    buf.extend_from_slice(&tmp[..n]);
-                    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                        header_end = Some(pos + 4);
+                match builtin_http_leer_request(&mut s, &p, 5000, max_body_bytes, Vec::new()) {
+                    Ok((req, keep_alive, buf_extra)) => {
+                        break (s, p, req, keep_alive, buf_extra);
+                    }
+                    Err(err) => {
+                        use std::io::Write;
+                        let _ = s.write_all(err.status_line);
+                        let _ = s.flush();
+                        continue;
                     }
                 }
-                if read_err || header_end.is_none() {
-                    use std::io::Write;
-                    let status_line: &[u8] = if buf.len() >= 64 * 1024 {
-                        b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                    } else if timed_out {
-                        b"HTTP/1.1 408 Request Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                    } else {
-                        b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                    };
-                    let _ = s.write_all(status_line);
-                    let _ = s.flush();
-                    continue;
-                }
-                let hend = header_end.unwrap();
-                if hend > 16 * 1024 {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let head = String::from_utf8_lossy(&buf[..hend]).to_string();
-                let mut lines = head.split("\r\n");
-                let req_line = lines.next().unwrap_or("");
-                if req_line.len() > 8192 {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 414 URI Too Long\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let mut parts = req_line.split_whitespace();
-                let metodo = parts.next().unwrap_or("").to_string();
-                let ruta = parts.next().unwrap_or("").to_string();
-                let version = parts.next().unwrap_or("").to_string();
-                let extra = parts.next();
-                let metodo_ok = !metodo.is_empty()
-                    && metodo
-                        .chars()
-                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
-                let ruta_ok = !ruta.is_empty()
-                    && (ruta.starts_with('/') || ruta == "*")
-                    && ruta.len() <= 8192;
-                let version_ok = version == "HTTP/1.1" || version == "HTTP/1.0";
-                if !metodo_ok || !ruta_ok || !version_ok || extra.is_some() {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let mut headers = Vec::new();
-                let mut content_length: usize = 0;
-                let mut bad_header = false;
-                let mut too_many_headers = false;
-                let mut unsupported_te = false;
-                for l in lines {
-                    if l.is_empty() {
-                        break;
-                    }
-                    if l.len() > 8192 {
-                        bad_header = true;
-                        break;
-                    }
-                    if let Some((k, v)) = l.split_once(':') {
-                        let k = k.trim().to_string();
-                        let v = v.trim().to_string();
-                        let token_ok = !k.is_empty()
-                            && k.chars().all(|c| {
-                                c.is_ascii_alphanumeric()
-                                    || matches!(
-                                        c,
-                                        '!' | '#'
-                                            | '$'
-                                            | '%'
-                                            | '&'
-                                            | '\''
-                                            | '*'
-                                            | '+'
-                                            | '-'
-                                            | '.'
-                                            | '^'
-                                            | '_'
-                                            | '`'
-                                            | '|'
-                                            | '~'
-                                    )
-                            });
-                        if !token_ok || v.chars().any(|c| c == '\r' || c == '\n') {
-                            bad_header = true;
-                            break;
-                        }
-                        if k.eq_ignore_ascii_case("content-length") {
-                            content_length = v.trim().parse::<usize>().unwrap_or(usize::MAX);
-                        }
-                        if k.eq_ignore_ascii_case("transfer-encoding")
-                            && v.to_lowercase().contains("chunked")
-                        {
-                            unsupported_te = true;
-                        }
-                        headers.push((k, v));
-                        if headers.len() > 100 {
-                            too_many_headers = true;
-                            break;
-                        }
-                    } else {
-                        bad_header = true;
-                        break;
-                    }
-                }
-                if too_many_headers {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                if bad_header {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                if unsupported_te {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 501 Not Implemented\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                if content_length > max_body_bytes {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let mut body_bytes = buf[hend..].to_vec();
-                let mut tmp = [0u8; 1024];
-                let mut body_err = false;
-                while body_bytes.len() < content_length {
-                    let n = match s.read(&mut tmp) {
-                        Ok(0) => break,
-                        Ok(n) => n,
-                        Err(e)
-                            if e.kind() == std::io::ErrorKind::WouldBlock
-                                || e.kind() == std::io::ErrorKind::TimedOut =>
-                        {
-                            break;
-                        }
-                        Err(_) => {
-                            body_err = true;
-                            break;
-                        }
-                    };
-                    body_bytes.extend_from_slice(&tmp[..n]);
-                    if body_bytes.len() > 1024 * 1024 {
-                        body_err = true;
-                        break;
-                    }
-                }
-                if body_err {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let buf_extra = if body_bytes.len() > content_length {
-                    body_bytes.split_off(content_length)
-                } else {
-                    Vec::new()
-                };
-                let body = String::from_utf8_lossy(&body_bytes).to_string();
-                let version_l = version.to_uppercase();
-                let conn_header = headers
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case("connection"))
-                    .map(|(_, v)| v.to_lowercase())
-                    .unwrap_or_default();
-                let keep_alive = if version_l == "HTTP/1.1" {
-                    conn_header != "close"
-                } else {
-                    conn_header == "keep-alive"
-                };
-                let req = crate::valor::HttpReqInterno {
-                    metodo,
-                    ruta,
-                    version,
-                    headers,
-                    body,
-                };
-                break (s, p, req, keep_alive, buf_extra);
             };
             Ok(Valor::ConexionHttp(std::sync::Arc::new(
                 std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
@@ -6975,9 +6814,10 @@ fn evaluar_builtin(
             let _wants_close = resp_headers.iter().any(|(k, v)| {
                 k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
             });
-            // P0: cierre explícito. keep-alive pipelining no implementado.
-            let keep_alive = false;
-            let _ = conn.keep_alive;
+            let wants_close = resp_headers.iter().any(|(k, v)| {
+                k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
+            });
+            let keep_alive = conn.keep_alive && !wants_close;
             if !has_ct {
                 resp.push_str("Content-Type: text/plain; charset=utf-8\r\n");
             }
@@ -7009,6 +6849,119 @@ fn evaluar_builtin(
             conn.respondida = true;
             conn.keep_alive = keep_alive;
             Ok(Valor::Nulo)
+        }
+        "http_siguiente" => {
+            if args.is_empty() || args.len() > 3 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let timeout_ms = if args.len() >= 2 {
+                match &args[1] {
+                    Valor::Entero(n) if *n >= 0 => *n as u64,
+                    otro => {
+                        return Err(err_builtin(
+                            CausaError::AsignacionIncompatible {
+                                esperado: "entero".to_string(),
+                                obtenido: otro.nombre_tipo().to_string(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                }
+            } else {
+                5000
+            };
+            let max_body_bytes: usize = if args.len() == 3 {
+                match &args[2] {
+                    Valor::Entero(n) if *n > 0 => *n as usize,
+                    otro => {
+                        return Err(err_builtin(
+                            CausaError::AsignacionIncompatible {
+                                esperado: "entero".to_string(),
+                                obtenido: otro.nombre_tipo().to_string(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                }
+            } else {
+                1024 * 1024
+            };
+            let mut conn = match &args[0] {
+                Valor::ConexionHttp(arc) => arc.lock().map_err(|_| {
+                    err_builtin(
+                        CausaError::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        },
+                        linea,
+                        columna,
+                    )
+                })?,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "conexion_http".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            if !conn.respondida {
+                return Err(err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: "debes responder la request actual antes de leer la siguiente"
+                            .into(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            if !conn.keep_alive {
+                return Ok(Valor::Logico(false));
+            }
+            let peer = conn.peer.clone();
+            let extra = std::mem::take(&mut conn.buf_extra);
+            let read_res = builtin_http_leer_request(
+                &mut conn.stream,
+                &peer,
+                timeout_ms,
+                max_body_bytes,
+                extra,
+            );
+            match read_res {
+                Ok((req, keep_alive, next_extra)) => {
+                    conn.req = Some(req);
+                    conn.respondida = false;
+                    conn.keep_alive = keep_alive;
+                    conn.buf_extra = next_extra;
+                    Ok(Valor::Logico(true))
+                }
+                Err(err) => {
+                    if err.status_line.is_empty() {
+                        // EOF limpio: no hay más requests
+                        conn.keep_alive = false;
+                        return Ok(Valor::Logico(false));
+                    }
+                    use std::io::Write;
+                    let _ = conn.stream.write_all(err.status_line);
+                    let _ = conn.stream.flush();
+                    conn.keep_alive = false;
+                    Ok(Valor::Logico(false))
+                }
+            }
         }
         "http_req_metodo" => {
             if args.len() != 1 {
@@ -7458,19 +7411,63 @@ fn evaluar_builtin(
                 std::thread::spawn(move || {
                     instalar_registros(ch, ta);
                     let mut env = env_clone;
-                    let argumentos = vec![Expresion::Literal {
-                        valor: conn,
-                        linea: 0,
-                        columna: 0,
-                    }];
-                    let expr = Expresion::Llamada {
-                        nombre: fn_name,
-                        argumentos,
-                        argumentos_tipo: Vec::new(),
-                        linea: 0,
-                        columna: 0,
-                    };
-                    let _ = evaluar_con(&expr, &mut env);
+                    let conn_val = conn;
+                    loop {
+                        let argumentos = vec![Expresion::Literal {
+                            valor: conn_val.clone(),
+                            linea: 0,
+                            columna: 0,
+                        }];
+                        let expr = Expresion::Llamada {
+                            nombre: fn_name.clone(),
+                            argumentos,
+                            argumentos_tipo: Vec::new(),
+                            linea: 0,
+                            columna: 0,
+                        };
+                        let _ = evaluar_con(&expr, &mut env);
+                        // keep-alive: leer siguiente request en la misma conexión
+                        let next = {
+                            let mut g = match &conn_val {
+                                Valor::ConexionHttp(a) => match a.lock() {
+                                    Ok(x) => x,
+                                    Err(_) => break,
+                                },
+                                _ => break,
+                            };
+                            if !g.respondida || !g.keep_alive {
+                                break;
+                            }
+                            let peer = g.peer.clone();
+                            let extra = std::mem::take(&mut g.buf_extra);
+                            match builtin_http_leer_request(
+                                &mut g.stream,
+                                &peer,
+                                5000,
+                                1024 * 1024,
+                                extra,
+                            ) {
+                                Ok((req, keep_alive, next_extra)) => {
+                                    g.req = Some(req);
+                                    g.respondida = false;
+                                    g.keep_alive = keep_alive;
+                                    g.buf_extra = next_extra;
+                                    true
+                                }
+                                Err(err) => {
+                                    if !err.status_line.is_empty() {
+                                        use std::io::Write;
+                                        let _ = g.stream.write_all(err.status_line);
+                                        let _ = g.stream.flush();
+                                    }
+                                    false
+                                }
+                            }
+                        };
+                        if !next {
+                            break;
+                        }
+                    }
                     let (lock, cv) = &*sem2;
                     let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
                     *count = count.saturating_sub(1);

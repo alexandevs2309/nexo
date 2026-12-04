@@ -698,130 +698,111 @@ impl MaquinaVirtual {
                 }
             }),
         );
-        self.registrar_nativo("http_aceptar", std::sync::Arc::new(|args: &[Valor]| {
-            if args.len() < 2 || args.len() > 3 { return Err(ErrorVm::FirmaInvalida { funcion: "http_aceptar".into(), esperado: 2, obtenido: args.len() }); }
-            let (listener, addr) = match &args[0] {
-                Valor::ServidorHttp(arc) => { let g=arc.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<servidor_http>".into(), detalle:"mutex envenenado".into() })?; (g.listener.try_clone().map_err(|e| ErrorVm::ErrorDeRed { url:g.addr.clone(), detalle:e.to_string() })?, g.addr.clone()) }
-                _ => return Err(ErrorVm::TipoEsperado { esperado:"servidor_http", encontrado:"otro" })
-            };
-            let timeout_ms = match &args[1] { Valor::Entero(n) if *n>=0 => *n as u64, _=> return Err(ErrorVm::TipoEsperado { esperado:"entero", encontrado:"otro" }) };
-            let max_body_bytes: usize = if args.len() == 3 { match &args[2] { Valor::Entero(n) if *n > 0 => *n as usize, _=> return Err(ErrorVm::TipoEsperado { esperado:"entero", encontrado:"otro" }) } } else { 1024 * 1024 };
-            listener.set_nonblocking(true).ok();
-            let inicio = std::time::Instant::now();
-            let (stream, peer, req, keep_alive, buf_extra) = loop {
-                if inicio.elapsed().as_millis() as u64 >= timeout_ms {
-                    return Err(ErrorVm::ErrorDeRed { url: addr.clone(), detalle:"timeout esperando conexión".into() });
+        self.registrar_nativo(
+            "http_aceptar",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() < 2 || args.len() > 3 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_aceptar".into(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    });
                 }
-                let (mut s, p) = match listener.accept() {
-                    Ok((s,p)) => (s, p.to_string()),
-                    Err(e) if e.kind()==std::io::ErrorKind::WouldBlock => { std::thread::sleep(std::time::Duration::from_millis(10)); continue; }
-                    Err(e) => return Err(ErrorVm::ErrorDeRed { url: addr.clone(), detalle: e.to_string() }),
+                let (listener, addr) = match &args[0] {
+                    Valor::ServidorHttp(arc) => {
+                        let g = arc.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                            url: "<servidor_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        })?;
+                        (
+                            g.listener.try_clone().map_err(|e| ErrorVm::ErrorDeRed {
+                                url: g.addr.clone(),
+                                detalle: e.to_string(),
+                            })?,
+                            g.addr.clone(),
+                        )
+                    }
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "servidor_http",
+                            encontrado: "otro",
+                        });
+                    }
                 };
-                s.set_nonblocking(false).ok();
-                let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(5000)));
-                let _ = s.set_write_timeout(Some(std::time::Duration::from_millis(5000)));
-                use std::io::Read;
-                let mut buf = Vec::new(); let mut tmp=[0u8;1024]; let mut header_end=None; let mut read_err=false; let mut timed_out=false;
-                while header_end.is_none() && buf.len() < 64*1024 {
-                    let n = match s.read(&mut tmp) { Ok(0)=>break, Ok(n)=>n, Err(e) if e.kind()==std::io::ErrorKind::WouldBlock || e.kind()==std::io::ErrorKind::TimedOut => { timed_out=true; break; }, Err(_)=>{ read_err=true; break; } };
-                    buf.extend_from_slice(&tmp[..n]);
-                    if let Some(pos)=buf.windows(4).position(|w| w==b"\r\n\r\n") { header_end=Some(pos+4); }
-                }
-                if read_err || header_end.is_none() {
-                    use std::io::Write;
-                    let status_line: &[u8] = if buf.len() >= 64 * 1024 { b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" } else if timed_out { b"HTTP/1.1 408 Request Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" } else { b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" };
-                    let _ = s.write_all(status_line);
-                    let _ = s.flush();
-                    continue;
-                }
-                let hend = header_end.unwrap();
-                if hend > 16 * 1024 {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let head = String::from_utf8_lossy(&buf[..hend]).to_string();
-                let mut lines = head.split("\r\n");
-                let req_line = lines.next().unwrap_or("");
-                if req_line.len() > 8192 {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 414 URI Too Long\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let mut parts = req_line.split_whitespace();
-                let metodo = parts.next().unwrap_or("").to_string();
-                let ruta = parts.next().unwrap_or("").to_string();
-                let version = parts.next().unwrap_or("").to_string();
-                let extra = parts.next();
-                let metodo_ok = !metodo.is_empty() && metodo.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
-                let ruta_ok = !ruta.is_empty() && (ruta.starts_with('/') || ruta == "*") && ruta.len() <= 8192;
-                let version_ok = version == "HTTP/1.1" || version == "HTTP/1.0";
-                if !metodo_ok || !ruta_ok || !version_ok || extra.is_some() {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let mut headers=Vec::new(); let mut content_length: usize=0; let mut bad_header=false; let mut too_many_headers=false; let mut unsupported_te=false;
-                for l in lines {
-                    if l.is_empty() { break; }
-                    if l.len() > 8192 { bad_header = true; break; }
-                    if let Some((k,v)) = l.split_once(':') {
-                        let k=k.trim().to_string(); let v=v.trim().to_string();
-                        let token_ok = !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '!'|'#'|'$'|'%'|'&'|'\''|'*'|'+'|'-'|'.'|'^'|'_'|'`'|'|'|'~'));
-                        if !token_ok || v.chars().any(|c| c=='\r' || c=='\n') { bad_header = true; break; }
-                        if k.eq_ignore_ascii_case("content-length") { content_length = v.trim().parse::<usize>().unwrap_or(usize::MAX); }
-                        if k.eq_ignore_ascii_case("transfer-encoding") && v.to_lowercase().contains("chunked") { unsupported_te = true; }
-                        headers.push((k,v));
-                        if headers.len() > 100 { too_many_headers = true; break; }
-                    } else { bad_header = true; break; }
-                }
-                if too_many_headers {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                if bad_header {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                if unsupported_te {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 501 Not Implemented\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                if content_length > max_body_bytes {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let mut body_bytes = buf[hend..].to_vec();
-                let mut tmp = [0u8;1024];
-                let mut body_err = false;
-                while body_bytes.len() < content_length { let n=match s.read(&mut tmp){ Ok(0)=>break, Ok(n)=>n, Err(e) if e.kind()==std::io::ErrorKind::WouldBlock || e.kind()==std::io::ErrorKind::TimedOut => break, Err(_)=> { body_err=true; break; } }; body_bytes.extend_from_slice(&tmp[..n]); if body_bytes.len()>max_body_bytes { body_err=true; break; } }
-                if body_err {
-                    use std::io::Write;
-                    let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    let _ = s.flush();
-                    continue;
-                }
-                let buf_extra = if body_bytes.len() > content_length { body_bytes.split_off(content_length) } else { Vec::new() };
-                let body = String::from_utf8_lossy(&body_bytes).to_string();
-                let version_l = version.to_uppercase();
-                let conn_header = headers.iter().find(|(k,_)| k.eq_ignore_ascii_case("connection")).map(|(_,v)| v.to_lowercase()).unwrap_or_default();
-                let keep_alive = if version_l == "HTTP/1.1" { conn_header != "close" } else { conn_header == "keep-alive" };
-                let req = crate::valor::HttpReqInterno { metodo, ruta, version, headers, body };
-                break (s, p, req, keep_alive, buf_extra);
-            };
-            Ok(Valor::ConexionHttp(std::sync::Arc::new(std::sync::Mutex::new(crate::valor::ConexionHttpInterno { stream, peer, req: Some(req), respondida:false, keep_alive, buf_extra }))))
-        }));
+                let timeout_ms = match &args[1] {
+                    Valor::Entero(n) if *n >= 0 => *n as u64,
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "entero",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let max_body_bytes: usize = if args.len() == 3 {
+                    match &args[2] {
+                        Valor::Entero(n) if *n > 0 => *n as usize,
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "entero",
+                                encontrado: "otro",
+                            });
+                        }
+                    }
+                } else {
+                    1024 * 1024
+                };
+                listener.set_nonblocking(true).ok();
+                let inicio = std::time::Instant::now();
+                let (stream, peer, req, keep_alive, buf_extra) = loop {
+                    if inicio.elapsed().as_millis() as u64 >= timeout_ms {
+                        return Err(ErrorVm::ErrorDeRed {
+                            url: addr.clone(),
+                            detalle: "timeout esperando conexión".into(),
+                        });
+                    }
+                    let (mut s, p) = match listener.accept() {
+                        Ok((s, p)) => (s, p.to_string()),
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(std::time::Duration::from_millis(10));
+                            continue;
+                        }
+                        Err(e) => {
+                            return Err(ErrorVm::ErrorDeRed {
+                                url: addr.clone(),
+                                detalle: e.to_string(),
+                            });
+                        }
+                    };
+                    match crate::evaluador::builtin_http_leer_request(
+                        &mut s,
+                        &p,
+                        5000,
+                        max_body_bytes,
+                        Vec::new(),
+                    ) {
+                        Ok((req, keep_alive, buf_extra)) => {
+                            break (s, p, req, keep_alive, buf_extra);
+                        }
+                        Err(err) => {
+                            use std::io::Write;
+                            let _ = s.write_all(err.status_line);
+                            let _ = s.flush();
+                            continue;
+                        }
+                    }
+                };
+                Ok(Valor::ConexionHttp(std::sync::Arc::new(
+                    std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
+                        stream,
+                        peer,
+                        req: Some(req),
+                        respondida: false,
+                        keep_alive,
+                        buf_extra,
+                    }),
+                )))
+            }),
+        );
         self.registrar_nativo(
             "http_responder",
             std::sync::Arc::new(|args: &[Valor]| {
@@ -912,9 +893,10 @@ impl MaquinaVirtual {
                 let _wants_close = resp_headers.iter().any(|(k, v)| {
                     k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
                 });
-                // P0: cierre explícito. keep-alive pipelining no implementado.
-                let keep_alive = false;
-                let _ = conn.keep_alive;
+                let wants_close = resp_headers.iter().any(|(k, v)| {
+                    k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
+                });
+                let keep_alive = conn.keep_alive && !wants_close;
                 if !has_ct {
                     resp.push_str("Content-Type: text/plain; charset=utf-8\r\n");
                 }
@@ -942,6 +924,94 @@ impl MaquinaVirtual {
                 conn.respondida = true;
                 conn.keep_alive = keep_alive;
                 Ok(Valor::Nulo)
+            }),
+        );
+        self.registrar_nativo(
+            "http_siguiente",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.is_empty() || args.len() > 3 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_siguiente".into(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    });
+                }
+                let timeout_ms = if args.len() >= 2 {
+                    match &args[1] {
+                        Valor::Entero(n) if *n >= 0 => *n as u64,
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "entero",
+                                encontrado: "otro",
+                            });
+                        }
+                    }
+                } else {
+                    5000
+                };
+                let max_body_bytes: usize = if args.len() == 3 {
+                    match &args[2] {
+                        Valor::Entero(n) if *n > 0 => *n as usize,
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "entero",
+                                encontrado: "otro",
+                            });
+                        }
+                    }
+                } else {
+                    1024 * 1024
+                };
+                let mut conn = match &args[0] {
+                    Valor::ConexionHttp(a) => a.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                        url: "<conexion_http>".into(),
+                        detalle: "mutex envenenado".into(),
+                    })?,
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "conexion_http",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                if !conn.respondida {
+                    return Err(ErrorVm::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: "debes responder la request actual antes de leer la siguiente"
+                            .into(),
+                    });
+                }
+                if !conn.keep_alive {
+                    return Ok(Valor::Logico(false));
+                }
+                let peer = conn.peer.clone();
+                let extra = std::mem::take(&mut conn.buf_extra);
+                match crate::evaluador::builtin_http_leer_request(
+                    &mut conn.stream,
+                    &peer,
+                    timeout_ms,
+                    max_body_bytes,
+                    extra,
+                ) {
+                    Ok((req, keep_alive, next_extra)) => {
+                        conn.req = Some(req);
+                        conn.respondida = false;
+                        conn.keep_alive = keep_alive;
+                        conn.buf_extra = next_extra;
+                        Ok(Valor::Logico(true))
+                    }
+                    Err(err) => {
+                        if err.status_line.is_empty() {
+                            conn.keep_alive = false;
+                            return Ok(Valor::Logico(false));
+                        }
+                        use std::io::Write;
+                        let _ = conn.stream.write_all(err.status_line);
+                        let _ = conn.stream.flush();
+                        conn.keep_alive = false;
+                        Ok(Valor::Logico(false))
+                    }
+                }
             }),
         );
         self.registrar_nativo(
@@ -3230,7 +3300,50 @@ impl MaquinaVirtual {
                 vm.globals = gl;
                 vm.salida = sal;
                 vm.inicializado = true;
-                let _ = vm.ejecutar(&fn_name, &[conn]);
+                let conn_val = conn;
+                loop {
+                    let _ = vm.ejecutar(&fn_name, std::slice::from_ref(&conn_val));
+                    let next = {
+                        let mut g = match &conn_val {
+                            Valor::ConexionHttp(a) => match a.lock() {
+                                Ok(x) => x,
+                                Err(_) => break,
+                            },
+                            _ => break,
+                        };
+                        if !g.respondida || !g.keep_alive {
+                            break;
+                        }
+                        let peer = g.peer.clone();
+                        let extra = std::mem::take(&mut g.buf_extra);
+                        match crate::evaluador::builtin_http_leer_request(
+                            &mut g.stream,
+                            &peer,
+                            5000,
+                            1024 * 1024,
+                            extra,
+                        ) {
+                            Ok((req, keep_alive, next_extra)) => {
+                                g.req = Some(req);
+                                g.respondida = false;
+                                g.keep_alive = keep_alive;
+                                g.buf_extra = next_extra;
+                                true
+                            }
+                            Err(err) => {
+                                if !err.status_line.is_empty() {
+                                    use std::io::Write;
+                                    let _ = g.stream.write_all(err.status_line);
+                                    let _ = g.stream.flush();
+                                }
+                                false
+                            }
+                        }
+                    };
+                    if !next {
+                        break;
+                    }
+                }
                 let (lock, cv) = &*sem2;
                 let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
                 *count = count.saturating_sub(1);

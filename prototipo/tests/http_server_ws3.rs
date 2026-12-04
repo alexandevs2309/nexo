@@ -554,11 +554,145 @@ funcion main() {{
     ));
     let child = iniciar_server(&script);
     assert!(esperar_puerto(port, 8000));
-    let resp = http_raw(port, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    let resp = http_raw(port, "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
     assert!(
         resp.to_lowercase().contains("connection: close"),
         "resp: {resp}"
     );
     assert!(resp.contains("200"), "resp: {resp}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_keep_alive_dos_requests() {
+    let _lock = test_lock();
+    let port = 18118u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  http_responder(c, 200, "", "uno")
+  sea ok = http_siguiente(c, 5000)
+  si ok {{
+    http_responder(c, 200, "", "dos")
+  }}
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .ok();
+    let req1 = b"GET /a HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    stream.write_all(req1).unwrap();
+    stream.flush().unwrap();
+    // leer primera respuesta
+    let mut buf = vec![0u8; 4096];
+    let mut resp = String::new();
+    // leer hasta tener "uno"
+    loop {
+        let n = stream.read(&mut buf).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        resp.push_str(&String::from_utf8_lossy(&buf[..n]));
+        if resp.contains("uno") {
+            break;
+        }
+    }
+    assert!(
+        resp.contains("200") && resp.contains("uno"),
+        "resp1: {resp}"
+    );
+    assert!(
+        resp.to_lowercase().contains("connection: keep-alive"),
+        "resp1: {resp}"
+    );
+    // segunda request en misma conexión
+    let req2 = b"GET /b HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+    stream.write_all(req2).unwrap();
+    stream.flush().unwrap();
+    let mut resp2 = String::new();
+    loop {
+        let n = stream.read(&mut buf).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        resp2.push_str(&String::from_utf8_lossy(&buf[..n]));
+        if resp2.contains("dos") {
+            break;
+        }
+    }
+    assert!(
+        resp2.contains("200") && resp2.contains("dos"),
+        "resp2: {resp2}"
+    );
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_servir_keep_alive() {
+    let _lock = test_lock();
+    let port = 18119u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion manejar(conn) {{
+  sea ruta = http_req_path(conn)
+  http_responder(conn, 200, "", ruta)
+  retornar nulo
+}}
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  http_servir(srv, "manejar", 5000, 4)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .ok();
+    stream
+        .write_all(b"GET /uno HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .unwrap();
+    stream.flush().unwrap();
+    let mut buf = vec![0u8; 4096];
+    let mut resp = String::new();
+    loop {
+        let n = stream.read(&mut buf).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        resp.push_str(&String::from_utf8_lossy(&buf[..n]));
+        if resp.contains("/uno") {
+            break;
+        }
+    }
+    assert!(resp.contains("/uno"), "resp1: {resp}");
+    stream
+        .write_all(b"GET /dos HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    stream.flush().unwrap();
+    let mut resp2 = String::new();
+    loop {
+        let n = stream.read(&mut buf).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        resp2.push_str(&String::from_utf8_lossy(&buf[..n]));
+        if resp2.contains("/dos") {
+            break;
+        }
+    }
+    assert!(resp2.contains("/dos"), "resp2: {resp2}");
     kill_child(child);
 }
