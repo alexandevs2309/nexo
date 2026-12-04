@@ -5515,6 +5515,10 @@ pub(crate) fn builtin_http_aceptar_simple_cfg_tls(
         ) {
             Ok((req, keep_alive, buf_extra)) => {
                 HTTP_REQUESTS_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                eprintln!(
+                    "[basilisco-http] method={} path={} peer={}",
+                    req.metodo, req.ruta, p
+                );
                 return Ok(Valor::ConexionHttp(std::sync::Arc::new(
                     std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
                         stream: s,
@@ -7190,6 +7194,16 @@ fn evaluar_builtin(
                     ));
                 }
             };
+            if ruta.contains("..") || ruta.contains('\0') {
+                return Err(err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: ruta.clone(),
+                        detalle: "ruta de archivo no permitida".into(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
             let bytes = std::fs::read(&ruta).map_err(|e| {
                 err_builtin(
                     CausaError::ErrorDeRed {
