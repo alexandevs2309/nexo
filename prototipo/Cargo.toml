@@ -54,6 +54,8 @@ hex = "0.4.3"
 tracing = "0.1.44"
 libffi = "5.2"
 libloading = "0.9"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
 
 [features]
 test-hooks = []

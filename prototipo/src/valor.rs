@@ -98,10 +98,19 @@ pub struct ArchivoInterno {
 }
 
 /// Estado interno de servidor HTTP experimental (WS3). No productivo.
-#[derive(Debug)]
 pub struct ServidorHttpInterno {
     pub listener: std::net::TcpListener,
     pub addr: String,
+    pub tls: Option<std::sync::Arc<rustls::ServerConfig>>,
+}
+
+impl std::fmt::Debug for ServidorHttpInterno {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServidorHttpInterno")
+            .field("addr", &self.addr)
+            .field("tls", &self.tls.is_some())
+            .finish()
+    }
 }
 
 /// Request HTTP parseada mínima (WS3 experimental).
@@ -114,10 +123,66 @@ pub struct HttpReqInterno {
     pub body: String,
 }
 
+pub enum HttpStream {
+    Tcp(std::net::TcpStream),
+    Tls(Box<rustls::StreamOwned<rustls::ServerConnection, std::net::TcpStream>>),
+}
+
+impl std::fmt::Debug for HttpStream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            HttpStream::Tcp(_) => write!(f, "HttpStream::Tcp"),
+            HttpStream::Tls(_) => write!(f, "HttpStream::Tls"),
+        }
+    }
+}
+impl std::io::Read for HttpStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            HttpStream::Tcp(s) => s.read(buf),
+            HttpStream::Tls(s) => s.read(buf),
+        }
+    }
+}
+impl std::io::Write for HttpStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            HttpStream::Tcp(s) => s.write(buf),
+            HttpStream::Tls(s) => s.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            HttpStream::Tcp(s) => s.flush(),
+            HttpStream::Tls(s) => s.flush(),
+        }
+    }
+}
+impl HttpStream {
+    pub fn set_read_timeout(&self, dur: Option<std::time::Duration>) -> std::io::Result<()> {
+        match self {
+            HttpStream::Tcp(s) => s.set_read_timeout(dur),
+            HttpStream::Tls(s) => s.get_ref().set_read_timeout(dur),
+        }
+    }
+    pub fn set_write_timeout(&self, dur: Option<std::time::Duration>) -> std::io::Result<()> {
+        match self {
+            HttpStream::Tcp(s) => s.set_write_timeout(dur),
+            HttpStream::Tls(s) => s.get_ref().set_write_timeout(dur),
+        }
+    }
+    pub fn set_nonblocking(&self, nonblocking: bool) -> std::io::Result<()> {
+        match self {
+            HttpStream::Tcp(s) => s.set_nonblocking(nonblocking),
+            HttpStream::Tls(s) => s.get_ref().set_nonblocking(nonblocking),
+        }
+    }
+}
+
 /// Estado interno de conexión HTTP experimental (WS3).
 #[derive(Debug)]
 pub struct ConexionHttpInterno {
-    pub stream: std::net::TcpStream,
+    pub stream: HttpStream,
     pub peer: String,
     pub req: Option<HttpReqInterno>,
     pub respondida: bool,

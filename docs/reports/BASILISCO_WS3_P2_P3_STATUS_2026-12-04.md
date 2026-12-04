@@ -19,10 +19,10 @@ Estado: avance local honesto; P3 no cerrado por bloqueos externos/gobernanza.
 - Remoto: no verificado en esta sesión (sin evidencia de run verde completo de matriz). No se declara CI verde.
 
 ## P3
-### TLS/terminación segura (no implementado en runtime)
-- No hay TLS nativo en runtime WS3.
-- Despliegue seguro recomendado por ahora: terminación TLS en reverse proxy (Caddy/Nginx/Traefik) delante de `http_servir`.
-- Para TLS nativo se requiere decisión de dependencia (rustls/native-tls), diseño y pruebas.
+### TLS/terminación segura (implementado básico en runtime)
+- Implementado: `https_escuchar(host, puerto, cert_pem, key_pem)` en TW+VM (rustls). `http_servir/http_aceptar` aceptan conexiones TLS.
+- Smoke local: curl `https://127.0.0.1:18443/` con cert self-signed respondió `hola tls`.
+- Limitación: configuración mínima (sin mTLS/SNI avanzado/reload de certs). Recomendado seguir soportando reverse proxy para despliegues complejos.
 
 ### D2 certificación multiplataforma (BLOQUEADO)
 - Sin runners/evidencia reproducible Windows/macOS/Linux ARM64 en esta sesión.
@@ -34,4 +34,5 @@ Estado: avance local honesto; P3 no cerrado por bloqueos externos/gobernanza.
 
 ## Validación local relacionada
 - `http_responder_archivo` y `http_metricas` smoke manual OK.
-- Suite WS3 20 PASS y diferencial_vm 154 PASS antes del último cambio pequeño; clippy/check/fmt OK después.
+- TLS smoke manual OK (`https_escuchar` + `curl -sk` => respuesta correcta).
+- Suite WS3 20 PASS y diferencial_vm 154 PASS antes de TLS; clippy/check/fmt OK después del cambio TLS.

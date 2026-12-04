@@ -675,7 +675,11 @@ impl MaquinaVirtual {
                     })?;
                 listener.set_nonblocking(false).ok();
                 Ok(Valor::ServidorHttp(std::sync::Arc::new(
-                    std::sync::Mutex::new(crate::valor::ServidorHttpInterno { listener, addr }),
+                    std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
+                        listener,
+                        addr,
+                        tls: None,
+                    }),
                 )))
             }),
         );
@@ -699,6 +703,73 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo(
+            "https_escuchar",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 4 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "https_escuchar".into(),
+                        esperado: 4,
+                        obtenido: args.len(),
+                    });
+                }
+                let host = match &args[0] {
+                    Valor::Texto(s) => s.clone(),
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "texto",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let puerto = match &args[1] {
+                    Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "entero",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let cert_path = match &args[2] {
+                    Valor::Texto(s) => s.clone(),
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "texto",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let key_path = match &args[3] {
+                    Valor::Texto(s) => s.clone(),
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "texto",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let tls_cfg = crate::evaluador::cargar_tls_server_config(&cert_path, &key_path)
+                    .map_err(|detalle| ErrorVm::ErrorDeRed {
+                        url: cert_path.clone(),
+                        detalle,
+                    })?;
+                let addr = format!("{}:{}", host, puerto);
+                let listener =
+                    std::net::TcpListener::bind(&addr).map_err(|e| ErrorVm::ErrorDeRed {
+                        url: addr.clone(),
+                        detalle: e.to_string(),
+                    })?;
+                listener.set_nonblocking(false).ok();
+                Ok(Valor::ServidorHttp(std::sync::Arc::new(
+                    std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
+                        listener,
+                        addr,
+                        tls: Some(tls_cfg),
+                    }),
+                )))
+            }),
+        );
+        self.registrar_nativo(
             "http_aceptar",
             std::sync::Arc::new(|args: &[Valor]| {
                 if args.len() < 2 || args.len() > 3 {
@@ -708,7 +779,7 @@ impl MaquinaVirtual {
                         obtenido: args.len(),
                     });
                 }
-                let (listener, addr) = match &args[0] {
+                let (listener, addr, tls_cfg) = match &args[0] {
                     Valor::ServidorHttp(arc) => {
                         let g = arc.lock().map_err(|_| ErrorVm::ErrorDeRed {
                             url: "<servidor_http>".into(),
@@ -720,6 +791,7 @@ impl MaquinaVirtual {
                                 detalle: e.to_string(),
                             })?,
                             g.addr.clone(),
+                            g.tls.clone(),
                         )
                     }
                     _ => {
@@ -785,7 +857,7 @@ impl MaquinaVirtual {
                             detalle: "timeout esperando conexión".into(),
                         });
                     }
-                    let (mut s, p) = match listener.accept() {
+                    let (tcp_s, p) = match listener.accept() {
                         Ok((s, p)) => (s, p.to_string()),
                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                             std::thread::sleep(std::time::Duration::from_millis(10));
@@ -797,6 +869,26 @@ impl MaquinaVirtual {
                                 detalle: e.to_string(),
                             });
                         }
+                    };
+                    let mut s = if let Some(cfg) = &tls_cfg {
+                        let _ = tcp_s.set_read_timeout(Some(std::time::Duration::from_millis(
+                            read_timeout_ms.min(5000),
+                        )));
+                        let _ = tcp_s.set_write_timeout(Some(std::time::Duration::from_millis(
+                            read_timeout_ms.min(5000),
+                        )));
+                        let conn_tls =
+                            match rustls::ServerConnection::new(std::sync::Arc::clone(cfg)) {
+                                Ok(c) => c,
+                                Err(_) => continue,
+                            };
+                        let mut tls = rustls::StreamOwned::new(conn_tls, tcp_s);
+                        if tls.conn.complete_io(&mut tls.sock).is_err() {
+                            continue;
+                        }
+                        crate::valor::HttpStream::Tls(Box::new(tls))
+                    } else {
+                        crate::valor::HttpStream::Tcp(tcp_s)
                     };
                     match crate::evaluador::builtin_http_leer_request_cfg(
                         &mut s,
@@ -3392,7 +3484,7 @@ impl MaquinaVirtual {
 
     /// `http_servir(srv, handler, timeout_ms?, max_workers?)`: loop de accept con pool acotado.
     fn http_servir(&mut self, args: &[Valor]) -> Result<Valor, ErrorVm> {
-        let (listener, addr) = match &args[0] {
+        let (listener, addr, _tls_cfg) = match &args[0] {
             Valor::ServidorHttp(arc) => {
                 let g = arc.lock().map_err(|_| ErrorVm::ErrorDeRed {
                     url: "<servidor_http>".into(),
@@ -3404,6 +3496,7 @@ impl MaquinaVirtual {
                         detalle: e.to_string(),
                     })?,
                     g.addr.clone(),
+                    g.tls.clone(),
                 )
             }
             _ => {
@@ -3495,7 +3588,7 @@ impl MaquinaVirtual {
                 }
                 *count += 1;
             }
-            let conn = crate::evaluador::builtin_http_aceptar_simple_cfg(
+            let conn = crate::evaluador::builtin_http_aceptar_simple_cfg_tls(
                 &listener,
                 &addr,
                 timeout_ms,
@@ -3503,6 +3596,7 @@ impl MaquinaVirtual {
                 read_timeout_ms,
                 max_header_bytes,
                 max_headers,
+                _tls_cfg.clone(),
             )
             .map_err(|e| {
                 let (lock, cv) = &*sem;

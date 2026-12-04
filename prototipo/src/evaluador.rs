@@ -690,6 +690,7 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "http_responder_archivo",
     "http_metricas",
     "http_responder_chunked",
+    "https_escuchar",
 ];
 
 impl CausaError {
@@ -5117,6 +5118,7 @@ fn es_builtin(nombre: &str) -> bool {
             | "http_responder_archivo"
             | "http_metricas"
             | "http_responder_chunked"
+            | "https_escuchar"
     )
 }
 
@@ -5148,7 +5150,7 @@ pub(crate) struct HttpParseError {
 }
 
 pub(crate) fn builtin_http_leer_request(
-    stream: &mut std::net::TcpStream,
+    stream: &mut crate::valor::HttpStream,
     _peer: &str,
     timeout_ms: u64,
     max_body_bytes: usize,
@@ -5166,7 +5168,7 @@ pub(crate) fn builtin_http_leer_request(
 }
 
 pub(crate) fn builtin_http_leer_request_cfg(
-    stream: &mut std::net::TcpStream,
+    stream: &mut crate::valor::HttpStream,
     _peer: &str,
     timeout_ms: u64,
     max_body_bytes: usize,
@@ -5443,19 +5445,64 @@ pub(crate) fn builtin_http_aceptar_simple_cfg(
     max_header_bytes: usize,
     max_headers: usize,
 ) -> Result<Valor, String> {
+    builtin_http_aceptar_simple_cfg_tls(
+        listener,
+        _addr,
+        timeout_ms,
+        max_body_bytes,
+        read_timeout_ms,
+        max_header_bytes,
+        max_headers,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn builtin_http_aceptar_simple_cfg_tls(
+    listener: &std::net::TcpListener,
+    _addr: &str,
+    timeout_ms: u64,
+    max_body_bytes: usize,
+    read_timeout_ms: u64,
+    max_header_bytes: usize,
+    max_headers: usize,
+    tls_cfg: Option<std::sync::Arc<rustls::ServerConfig>>,
+) -> Result<Valor, String> {
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let inicio = std::time::Instant::now();
     loop {
         if inicio.elapsed().as_millis() as u64 >= timeout_ms {
             return Err("timeout esperando conexión".into());
         }
-        let (mut s, p) = match listener.accept() {
+        let (tcp_s, p) = match listener.accept() {
             Ok((s, p)) => (s, p.to_string()),
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 continue;
             }
             Err(e) => return Err(e.to_string()),
+        };
+        let mut s = if let Some(cfg) = &tls_cfg {
+            let _ = tcp_s.set_read_timeout(Some(std::time::Duration::from_millis(
+                read_timeout_ms.min(5000),
+            )));
+            let _ = tcp_s.set_write_timeout(Some(std::time::Duration::from_millis(
+                read_timeout_ms.min(5000),
+            )));
+            let conn = match rustls::ServerConnection::new(std::sync::Arc::clone(cfg)) {
+                Ok(c) => c,
+                Err(_) => {
+                    continue;
+                }
+            };
+            let mut tls = rustls::StreamOwned::new(conn, tcp_s);
+            // force handshake by doing a no-op read/write via complete_io
+            if tls.conn.complete_io(&mut tls.sock).is_err() {
+                continue;
+            }
+            crate::valor::HttpStream::Tls(Box::new(tls))
+        } else {
+            crate::valor::HttpStream::Tcp(tcp_s)
         };
         match builtin_http_leer_request_cfg(
             &mut s,
@@ -5488,6 +5535,26 @@ pub(crate) fn builtin_http_aceptar_simple_cfg(
             }
         }
     }
+}
+
+pub(crate) fn cargar_tls_server_config(
+    cert_path: &str,
+    key_path: &str,
+) -> Result<std::sync::Arc<rustls::ServerConfig>, String> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let cert_bytes = std::fs::read(cert_path).map_err(|e| format!("no se pudo leer cert: {e}"))?;
+    let key_bytes = std::fs::read(key_path).map_err(|e| format!("no se pudo leer key: {e}"))?;
+    let certs: Vec<_> = rustls_pemfile::certs(&mut &cert_bytes[..])
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("cert PEM inválido: {e}"))?;
+    let key = rustls_pemfile::private_key(&mut &key_bytes[..])
+        .map_err(|e| format!("key PEM inválida: {e}"))?
+        .ok_or_else(|| "no se encontró private key en PEM".to_string())?;
+    let config = rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .map_err(|e| format!("config TLS inválida: {e}"))?;
+    Ok(std::sync::Arc::new(config))
 }
 
 fn err_builtin(causa: CausaError, linea: usize, columna: usize) -> ErrorEjecucion {
@@ -6615,7 +6682,11 @@ fn evaluar_builtin(
             })?;
             listener.set_nonblocking(false).ok();
             Ok(Valor::ServidorHttp(std::sync::Arc::new(
-                std::sync::Mutex::new(crate::valor::ServidorHttpInterno { listener, addr }),
+                std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
+                    listener,
+                    addr,
+                    tls: None,
+                }),
             )))
         }
         "http_cerrar_servidor" => {
@@ -6642,6 +6713,100 @@ fn evaluar_builtin(
                 )),
             }
         }
+        "https_escuchar" => {
+            if args.len() != 4 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 4,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let host = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let puerto = match &args[1] {
+                Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "entero (0-65535)".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let cert_path = match &args[2] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let key_path = match &args[3] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let tls_cfg = cargar_tls_server_config(&cert_path, &key_path).map_err(|detalle| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: cert_path.clone(),
+                        detalle,
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            let addr = format!("{}:{}", host, puerto);
+            let listener = std::net::TcpListener::bind(&addr).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: addr.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            listener.set_nonblocking(false).ok();
+            Ok(Valor::ServidorHttp(std::sync::Arc::new(
+                std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
+                    listener,
+                    addr,
+                    tls: Some(tls_cfg),
+                }),
+            )))
+        }
         "http_aceptar" => {
             if args.len() < 2 || args.len() > 3 {
                 return Err(err_builtin(
@@ -6654,7 +6819,7 @@ fn evaluar_builtin(
                     columna,
                 ));
             }
-            let (listener, addr) = match &args[0] {
+            let (listener, addr, tls_cfg) = match &args[0] {
                 Valor::ServidorHttp(arc) => {
                     let g = arc.lock().map_err(|_| {
                         err_builtin(
@@ -6678,6 +6843,7 @@ fn evaluar_builtin(
                             )
                         })?,
                         g.addr.clone(),
+                        g.tls.clone(),
                     )
                 }
                 otro => {
@@ -6764,7 +6930,7 @@ fn evaluar_builtin(
                         columna,
                     ));
                 }
-                let (mut s, p) = match listener.accept() {
+                let (tcp_s, p) = match listener.accept() {
                     Ok((s, p)) => (s, p.to_string()),
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -6780,6 +6946,25 @@ fn evaluar_builtin(
                             columna,
                         ));
                     }
+                };
+                let mut s = if let Some(cfg) = &tls_cfg {
+                    let _ = tcp_s.set_read_timeout(Some(std::time::Duration::from_millis(
+                        read_timeout_ms.min(5000),
+                    )));
+                    let _ = tcp_s.set_write_timeout(Some(std::time::Duration::from_millis(
+                        read_timeout_ms.min(5000),
+                    )));
+                    let conn_tls = match rustls::ServerConnection::new(std::sync::Arc::clone(cfg)) {
+                        Ok(c) => c,
+                        Err(_) => continue,
+                    };
+                    let mut tls = rustls::StreamOwned::new(conn_tls, tcp_s);
+                    if tls.conn.complete_io(&mut tls.sock).is_err() {
+                        continue;
+                    }
+                    crate::valor::HttpStream::Tls(Box::new(tls))
+                } else {
+                    crate::valor::HttpStream::Tcp(tcp_s)
                 };
                 match builtin_http_leer_request_cfg(
                     &mut s,
@@ -7641,7 +7826,7 @@ fn evaluar_builtin(
                     columna,
                 ));
             }
-            let (listener, addr) = match &args[0] {
+            let (listener, addr, tls_cfg) = match &args[0] {
                 Valor::ServidorHttp(arc) => {
                     let g = arc.lock().map_err(|_| {
                         err_builtin(
@@ -7665,6 +7850,7 @@ fn evaluar_builtin(
                             )
                         })?,
                         g.addr.clone(),
+                        g.tls.clone(),
                     )
                 }
                 otro => {
@@ -7780,7 +7966,7 @@ fn evaluar_builtin(
                     }
                     *count += 1;
                 }
-                let conn = match builtin_http_aceptar_simple_cfg(
+                let conn = match builtin_http_aceptar_simple_cfg_tls(
                     &listener,
                     &addr,
                     timeout_ms,
@@ -7788,6 +7974,7 @@ fn evaluar_builtin(
                     read_timeout_ms,
                     max_header_bytes,
                     max_headers,
+                    tls_cfg.clone(),
                 ) {
                     Ok(c) => c,
                     Err(e) => {
