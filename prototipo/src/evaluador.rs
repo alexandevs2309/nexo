@@ -687,6 +687,9 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "http_req_path",
     "http_servir",
     "http_siguiente",
+    "http_responder_archivo",
+    "http_metricas",
+    "http_responder_chunked",
 ];
 
 impl CausaError {
@@ -5111,7 +5114,31 @@ fn es_builtin(nombre: &str) -> bool {
             | "http_req_path"
             | "http_servir"
             | "http_siguiente"
+            | "http_responder_archivo"
+            | "http_metricas"
+            | "http_responder_chunked"
     )
+}
+
+static HTTP_REQUESTS_TOTAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static HTTP_RESPONSES_TOTAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static HTTP_ERRORS_TOTAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static HTTP_ACTIVE_CONNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn http_metric_requests_total() -> u64 {
+    HTTP_REQUESTS_TOTAL.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub(crate) fn http_metric_responses_total() -> u64 {
+    HTTP_RESPONSES_TOTAL.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub(crate) fn http_metric_errors_total() -> u64 {
+    HTTP_ERRORS_TOTAL.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub(crate) fn http_metric_active_conns() -> u64 {
+    HTTP_ACTIVE_CONNS.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub(crate) fn http_metric_inc_responses() {
+    HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 #[allow(dead_code)]
@@ -5440,6 +5467,7 @@ pub(crate) fn builtin_http_aceptar_simple_cfg(
             Vec::new(),
         ) {
             Ok((req, keep_alive, buf_extra)) => {
+                HTTP_REQUESTS_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 return Ok(Valor::ConexionHttp(std::sync::Arc::new(
                     std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
                         stream: s,
@@ -6940,7 +6968,224 @@ fn evaluar_builtin(
             conn.stream.flush().ok();
             conn.respondida = true;
             conn.keep_alive = keep_alive;
+            HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(Valor::Nulo)
+        }
+        "http_responder_archivo" => {
+            if args.len() != 4 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 4,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let status = match &args[1] {
+                Valor::Entero(n) => *n as u16,
+                _ => 200,
+            };
+            let content_type = match &args[2] {
+                Valor::Texto(s) if !s.is_empty() => s.clone(),
+                _ => "application/octet-stream".to_string(),
+            };
+            let ruta = match &args[3] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let bytes = std::fs::read(&ruta).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: ruta.clone(),
+                        detalle: format!("no se pudo leer archivo: {e}"),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            let mut conn = match &args[0] {
+                Valor::ConexionHttp(arc) => arc.lock().map_err(|_| {
+                    err_builtin(
+                        CausaError::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        },
+                        linea,
+                        columna,
+                    )
+                })?,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "conexion_http".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let reason = match status {
+                200 => "OK",
+                201 => "Created",
+                204 => "No Content",
+                400 => "Bad Request",
+                404 => "Not Found",
+                500 => "Internal Server Error",
+                _ => "OK",
+            };
+            let mut resp = format!(
+                "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n",
+                status,
+                reason,
+                content_type,
+                bytes.len()
+            );
+            if conn.keep_alive {
+                resp.push_str("Connection: keep-alive\r\n");
+            } else {
+                resp.push_str("Connection: close\r\n");
+            }
+            resp.push_str("\r\n");
+            use std::io::Write;
+            conn.stream.write_all(resp.as_bytes()).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            conn.stream.write_all(&bytes).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            conn.stream.flush().ok();
+            conn.respondida = true;
+            HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(Valor::Nulo)
+        }
+        "http_responder_chunked" => {
+            if args.len() != 4 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 4,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let status = match &args[1] {
+                Valor::Entero(n) => *n as u16,
+                _ => 200,
+            };
+            let content_type = match &args[2] {
+                Valor::Texto(s) if !s.is_empty() => s.clone(),
+                _ => "text/plain; charset=utf-8".to_string(),
+            };
+            let body = match &args[3] {
+                Valor::Texto(s) => s.clone(),
+                otro => format!("{}", otro),
+            };
+            let mut conn = match &args[0] {
+                Valor::ConexionHttp(arc) => arc.lock().map_err(|_| {
+                    err_builtin(
+                        CausaError::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        },
+                        linea,
+                        columna,
+                    )
+                })?,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "conexion_http".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let reason = match status {
+                200 => "OK",
+                404 => "Not Found",
+                500 => "Internal Server Error",
+                _ => "OK",
+            };
+            let resp = format!(
+                "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+                status, reason, content_type
+            );
+            use std::io::Write;
+            conn.stream.write_all(resp.as_bytes()).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            let bytes = body.as_bytes();
+            let chunk = format!("{:X}\r\n", bytes.len());
+            conn.stream.write_all(chunk.as_bytes()).ok();
+            conn.stream.write_all(bytes).ok();
+            conn.stream.write_all(b"\r\n0\r\n\r\n").ok();
+            conn.stream.flush().ok();
+            conn.respondida = true;
+            conn.keep_alive = false;
+            HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(Valor::Nulo)
+        }
+        "http_metricas" => {
+            let mut m = std::collections::BTreeMap::new();
+            m.insert("estado".to_string(), Valor::Texto("ok".to_string()));
+            m.insert(
+                "requests_total".to_string(),
+                Valor::Entero(
+                    HTTP_REQUESTS_TOTAL.load(std::sync::atomic::Ordering::Relaxed) as i64,
+                ),
+            );
+            m.insert(
+                "responses_total".to_string(),
+                Valor::Entero(
+                    HTTP_RESPONSES_TOTAL.load(std::sync::atomic::Ordering::Relaxed) as i64,
+                ),
+            );
+            m.insert(
+                "errors_total".to_string(),
+                Valor::Entero(HTTP_ERRORS_TOTAL.load(std::sync::atomic::Ordering::Relaxed) as i64),
+            );
+            m.insert(
+                "active_connections".to_string(),
+                Valor::Entero(HTTP_ACTIVE_CONNS.load(std::sync::atomic::Ordering::Relaxed) as i64),
+            );
+            Ok(Valor::Objeto(m))
         }
         "http_siguiente" => {
             if args.is_empty() || args.len() > 3 {

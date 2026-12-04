@@ -955,6 +955,115 @@ impl MaquinaVirtual {
                 conn.stream.flush().ok();
                 conn.respondida = true;
                 conn.keep_alive = keep_alive;
+                crate::evaluador::http_metric_inc_responses();
+                Ok(Valor::Nulo)
+            }),
+        );
+        self.registrar_nativo(
+            "http_metricas",
+            std::sync::Arc::new(|_args: &[Valor]| {
+                let mut m = std::collections::BTreeMap::new();
+                m.insert("estado".to_string(), Valor::Texto("ok".to_string()));
+                m.insert(
+                    "requests_total".to_string(),
+                    Valor::Entero(crate::evaluador::http_metric_requests_total() as i64),
+                );
+                m.insert(
+                    "responses_total".to_string(),
+                    Valor::Entero(crate::evaluador::http_metric_responses_total() as i64),
+                );
+                m.insert(
+                    "errors_total".to_string(),
+                    Valor::Entero(crate::evaluador::http_metric_errors_total() as i64),
+                );
+                m.insert(
+                    "active_connections".to_string(),
+                    Valor::Entero(crate::evaluador::http_metric_active_conns() as i64),
+                );
+                Ok(Valor::Objeto(m))
+            }),
+        );
+        self.registrar_nativo(
+            "http_responder_archivo",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 4 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_responder_archivo".into(),
+                        esperado: 4,
+                        obtenido: args.len(),
+                    });
+                }
+                let status = match &args[1] {
+                    Valor::Entero(n) => *n as u16,
+                    _ => 200,
+                };
+                let content_type = match &args[2] {
+                    Valor::Texto(s) if !s.is_empty() => s.clone(),
+                    _ => "application/octet-stream".to_string(),
+                };
+                let ruta = match &args[3] {
+                    Valor::Texto(s) => s.clone(),
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "texto",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let bytes = std::fs::read(&ruta).map_err(|e| ErrorVm::ErrorDeRed {
+                    url: ruta.clone(),
+                    detalle: format!("no se pudo leer archivo: {e}"),
+                })?;
+                let mut conn = match &args[0] {
+                    Valor::ConexionHttp(a) => a.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                        url: "<conexion_http>".into(),
+                        detalle: "mutex envenenado".into(),
+                    })?,
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "conexion_http",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let reason = match status {
+                    200 => "OK",
+                    201 => "Created",
+                    204 => "No Content",
+                    400 => "Bad Request",
+                    404 => "Not Found",
+                    500 => "Internal Server Error",
+                    _ => "OK",
+                };
+                let mut resp = format!(
+                    "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n",
+                    status,
+                    reason,
+                    content_type,
+                    bytes.len()
+                );
+                if conn.keep_alive {
+                    resp.push_str("Connection: keep-alive\r\n");
+                } else {
+                    resp.push_str("Connection: close\r\n");
+                }
+                resp.push_str("\r\n");
+                use std::io::Write;
+                conn.stream
+                    .write_all(resp.as_bytes())
+                    .map_err(|e| ErrorVm::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    })?;
+                conn.stream
+                    .write_all(&bytes)
+                    .map_err(|e| ErrorVm::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    })?;
+                conn.stream.flush().ok();
+                conn.respondida = true;
+                crate::evaluador::http_metric_inc_responses();
                 Ok(Valor::Nulo)
             }),
         );
