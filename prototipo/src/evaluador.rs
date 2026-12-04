@@ -5127,9 +5127,34 @@ pub(crate) fn builtin_http_leer_request(
     max_body_bytes: usize,
     buf_extra: Vec<u8>,
 ) -> Result<(crate::valor::HttpReqInterno, bool, Vec<u8>), HttpParseError> {
+    builtin_http_leer_request_cfg(
+        stream,
+        _peer,
+        timeout_ms,
+        max_body_bytes,
+        16 * 1024,
+        100,
+        buf_extra,
+    )
+}
+
+pub(crate) fn builtin_http_leer_request_cfg(
+    stream: &mut std::net::TcpStream,
+    _peer: &str,
+    timeout_ms: u64,
+    max_body_bytes: usize,
+    max_header_bytes: usize,
+    max_headers: usize,
+    buf_extra: Vec<u8>,
+) -> Result<(crate::valor::HttpReqInterno, bool, Vec<u8>), HttpParseError> {
     stream.set_nonblocking(false).ok();
-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(timeout_ms.min(5000))));
-    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(5000)));
+    let read_ms = if timeout_ms == 0 {
+        5000
+    } else {
+        timeout_ms.min(300_000)
+    };
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(read_ms)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(read_ms)));
     use std::io::Read;
     let mut buf = buf_extra;
     let mut tmp = [0u8; 1024];
@@ -5141,7 +5166,7 @@ pub(crate) fn builtin_http_leer_request(
     if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
         header_end = Some(pos + 4);
     }
-    while header_end.is_none() && buf.len() < 64 * 1024 {
+    while header_end.is_none() && buf.len() < max_header_bytes.saturating_mul(4).max(64 * 1024) {
         let n = match stream.read(&mut tmp) {
             Ok(0) => {
                 saw_eof = true;
@@ -5188,7 +5213,7 @@ pub(crate) fn builtin_http_leer_request(
         });
     }
     let hend = header_end.unwrap();
-    if hend > 16 * 1024 {
+    if hend > max_header_bytes {
         return Err(HttpParseError { detail: String::new(), status_line: b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" });
     }
     let head = String::from_utf8_lossy(&buf[..hend]).to_string();
@@ -5264,7 +5289,7 @@ pub(crate) fn builtin_http_leer_request(
                 unsupported_te = true;
             }
             headers.push((k, v));
-            if headers.len() > 100 {
+            if headers.len() > max_headers {
                 too_many_headers = true;
                 break;
             }
@@ -5364,11 +5389,32 @@ pub(crate) fn builtin_http_leer_request(
     ))
 }
 
+#[allow(dead_code)]
 pub(crate) fn builtin_http_aceptar_simple(
     listener: &std::net::TcpListener,
     _addr: &str,
     timeout_ms: u64,
     max_body_bytes: usize,
+) -> Result<Valor, String> {
+    builtin_http_aceptar_simple_cfg(
+        listener,
+        _addr,
+        timeout_ms,
+        max_body_bytes,
+        5000,
+        16 * 1024,
+        100,
+    )
+}
+
+pub(crate) fn builtin_http_aceptar_simple_cfg(
+    listener: &std::net::TcpListener,
+    _addr: &str,
+    timeout_ms: u64,
+    max_body_bytes: usize,
+    read_timeout_ms: u64,
+    max_header_bytes: usize,
+    max_headers: usize,
 ) -> Result<Valor, String> {
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let inicio = std::time::Instant::now();
@@ -5384,7 +5430,15 @@ pub(crate) fn builtin_http_aceptar_simple(
             }
             Err(e) => return Err(e.to_string()),
         };
-        match builtin_http_leer_request(&mut s, &p, 5000, max_body_bytes, Vec::new()) {
+        match builtin_http_leer_request_cfg(
+            &mut s,
+            &p,
+            read_timeout_ms,
+            max_body_bytes,
+            max_header_bytes,
+            max_headers,
+            Vec::new(),
+        ) {
             Ok((req, keep_alive, buf_extra)) => {
                 return Ok(Valor::ConexionHttp(std::sync::Arc::new(
                     std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
@@ -6741,17 +6795,18 @@ fn evaluar_builtin(
                         resp_headers.push((k.clone(), vs));
                     }
                 }
-                Valor::Texto(s) if s.is_empty() => {}
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "objeto o texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                Valor::Texto(s) => {
+                    for l in s.split("\r\n") {
+                        let l = l.trim();
+                        if l.is_empty() {
+                            continue;
+                        }
+                        if let Some((k, v)) = l.split_once(':') {
+                            resp_headers.push((k.trim().to_string(), v.trim().to_string()));
+                        }
+                    }
                 }
+                _ => {}
             }
             let body = match &args[3] {
                 Valor::Texto(s) => s.clone(),
@@ -7336,13 +7391,51 @@ fn evaluar_builtin(
                     columna,
                 ));
             }
-            let timeout_ms = if args.len() >= 3 {
+            let mut timeout_ms: u64 = 30000;
+            let mut max_workers: usize = 64;
+            let mut max_body: usize = 1024 * 1024;
+            let mut read_timeout_ms: u64 = 5000;
+            let mut max_header_bytes: usize = 16 * 1024;
+            let mut max_headers: usize = 100;
+            if args.len() >= 3 {
                 match &args[2] {
-                    Valor::Entero(n) if *n >= 0 => *n as u64,
+                    Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
+                    Valor::Objeto(m) => {
+                        if let Some(Valor::Entero(n)) = m.get("timeout_ms")
+                            && *n >= 0
+                        {
+                            timeout_ms = *n as u64;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_workers")
+                            && *n > 0
+                        {
+                            max_workers = *n as usize;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
+                            && *n > 0
+                        {
+                            max_body = *n as usize;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("read_timeout_ms")
+                            && *n > 0
+                        {
+                            read_timeout_ms = *n as u64;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
+                            && *n > 0
+                        {
+                            max_header_bytes = *n as usize;
+                        }
+                        if let Some(Valor::Entero(n)) = m.get("max_headers")
+                            && *n > 0
+                        {
+                            max_headers = *n as usize;
+                        }
+                    }
                     otro => {
                         return Err(err_builtin(
                             CausaError::AsignacionIncompatible {
-                                esperado: "entero".into(),
+                                esperado: "entero o mapa".into(),
                                 obtenido: otro.nombre_tipo().to_string(),
                             },
                             linea,
@@ -7350,12 +7443,10 @@ fn evaluar_builtin(
                         ));
                     }
                 }
-            } else {
-                30000
-            };
-            let max_workers: usize = if args.len() == 4 {
+            }
+            if args.len() == 4 {
                 match &args[3] {
-                    Valor::Entero(n) if *n > 0 => *n as usize,
+                    Valor::Entero(n) if *n > 0 => max_workers = *n as usize,
                     otro => {
                         return Err(err_builtin(
                             CausaError::AsignacionIncompatible {
@@ -7367,10 +7458,7 @@ fn evaluar_builtin(
                         ));
                     }
                 }
-            } else {
-                64
-            };
-            let max_body: usize = 1024 * 1024;
+            }
             let sem =
                 std::sync::Arc::new((std::sync::Mutex::new(0usize), std::sync::Condvar::new()));
             let env_base = entorno.clone();
@@ -7385,8 +7473,15 @@ fn evaluar_builtin(
                     }
                     *count += 1;
                 }
-                let conn = match builtin_http_aceptar_simple(&listener, &addr, timeout_ms, max_body)
-                {
+                let conn = match builtin_http_aceptar_simple_cfg(
+                    &listener,
+                    &addr,
+                    timeout_ms,
+                    max_body,
+                    read_timeout_ms,
+                    max_header_bytes,
+                    max_headers,
+                ) {
                     Ok(c) => c,
                     Err(e) => {
                         let (lock, cv) = &*sem;
@@ -9710,4 +9805,98 @@ funcion main() -> entero {
         assert!(ok, "tarea TW debe completar tras fin de main");
         assert_eq!(estado.buffer[0], Valor::Entero(88));
     }
+}
+
+/// Parser HTTP mínimo sobre bytes (para fuzz/tests). Devuelve (metodo,ruta,version,headers,body).
+#[allow(clippy::type_complexity)]
+pub fn http_parsear_request_bytes(
+    buf: &[u8],
+    max_body_bytes: usize,
+) -> Result<(String, String, String, Vec<(String, String)>, String), &'static str> {
+    let hend = buf
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|p| p + 4)
+        .ok_or("incomplete")?;
+    if hend > 16 * 1024 {
+        return Err("headers_too_large");
+    }
+    let head = String::from_utf8_lossy(&buf[..hend]).to_string();
+    let mut lines = head.split("\r\n");
+    let req_line = lines.next().unwrap_or("");
+    let mut parts = req_line.split_whitespace();
+    let metodo = parts.next().unwrap_or("").to_string();
+    let ruta = parts.next().unwrap_or("").to_string();
+    let version = parts.next().unwrap_or("").to_string();
+    if parts.next().is_some() {
+        return Err("bad_request_line");
+    }
+    let metodo_ok = !metodo.is_empty()
+        && metodo
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
+    let ruta_ok = !ruta.is_empty() && (ruta.starts_with('/') || ruta == "*") && ruta.len() <= 8192;
+    let version_ok = version == "HTTP/1.1" || version == "HTTP/1.0";
+    if !metodo_ok || !ruta_ok || !version_ok {
+        return Err("bad_request_line");
+    }
+    let mut headers = Vec::new();
+    let mut content_length: usize = 0;
+    for l in lines {
+        if l.is_empty() {
+            break;
+        }
+        if l.len() > 8192 {
+            return Err("bad_header");
+        }
+        let (k, v) = l.split_once(':').ok_or("bad_header")?;
+        let k = k.trim().to_string();
+        let v = v.trim().to_string();
+        let token_ok = !k.is_empty()
+            && k.chars().all(|c| {
+                c.is_ascii_alphanumeric()
+                    || matches!(
+                        c,
+                        '!' | '#'
+                            | '$'
+                            | '%'
+                            | '&'
+                            | '\''
+                            | '*'
+                            | '+'
+                            | '-'
+                            | '.'
+                            | '^'
+                            | '_'
+                            | '`'
+                            | '|'
+                            | '~'
+                    )
+            });
+        if !token_ok || v.chars().any(|c| c == '\r' || c == '\n') {
+            return Err("bad_header");
+        }
+        if k.eq_ignore_ascii_case("content-length") {
+            content_length = v
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| "bad_content_length")?;
+        }
+        if k.eq_ignore_ascii_case("transfer-encoding") && v.to_lowercase().contains("chunked") {
+            return Err("unsupported_te");
+        }
+        headers.push((k, v));
+        if headers.len() > 100 {
+            return Err("too_many_headers");
+        }
+    }
+    if content_length > max_body_bytes {
+        return Err("body_too_large");
+    }
+    let body_bytes = buf[hend..].to_vec();
+    if body_bytes.len() < content_length {
+        return Err("incomplete_body");
+    }
+    let body = String::from_utf8_lossy(&body_bytes[..content_length]).to_string();
+    Ok((metodo, ruta, version, headers, body))
 }

@@ -842,13 +842,18 @@ impl MaquinaVirtual {
                             resp_headers.push((k.clone(), vs));
                         }
                     }
-                    Valor::Texto(s) if s.is_empty() => {}
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "objeto o texto",
-                            encontrado: "otro",
-                        });
+                    Valor::Texto(s) => {
+                        for l in s.split("\r\n") {
+                            let l = l.trim();
+                            if l.is_empty() {
+                                continue;
+                            }
+                            if let Some((k, v)) = l.split_once(':') {
+                                resp_headers.push((k.trim().to_string(), v.trim().to_string()));
+                            }
+                        }
                     }
+                    _ => {}
                 }
                 let body = match &args[3] {
                     Valor::Texto(s) => s.clone(),
@@ -3241,23 +3246,61 @@ impl MaquinaVirtual {
         if !self.indice.contains_key(&func_name) {
             return Err(ErrorVm::TareaFuncionNoEncontrada { nombre: func_name });
         }
-        let timeout_ms = if args.len() >= 3 {
+        let mut timeout_ms: u64 = 30000;
+        let mut max_workers: usize = 64;
+        let mut max_body: usize = 1024 * 1024;
+        let mut read_timeout_ms: u64 = 5000;
+        let mut max_header_bytes: usize = 16 * 1024;
+        let mut max_headers: usize = 100;
+        if args.len() >= 3 {
             match &args[2] {
-                Valor::Entero(n) if *n >= 0 => *n as u64,
-                _ => 30000,
+                Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
+                Valor::Objeto(m) => {
+                    if let Some(Valor::Entero(n)) = m.get("timeout_ms")
+                        && *n >= 0
+                    {
+                        timeout_ms = *n as u64;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_workers")
+                        && *n > 0
+                    {
+                        max_workers = *n as usize;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
+                        && *n > 0
+                    {
+                        max_body = *n as usize;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("read_timeout_ms")
+                        && *n > 0
+                    {
+                        read_timeout_ms = *n as u64;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
+                        && *n > 0
+                    {
+                        max_header_bytes = *n as usize;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_headers")
+                        && *n > 0
+                    {
+                        max_headers = *n as usize;
+                    }
+                }
+                _ => {
+                    return Err(ErrorVm::TipoEsperado {
+                        esperado: "entero o mapa",
+                        encontrado: "otro",
+                    });
+                }
             }
-        } else {
-            30000
-        };
-        let max_workers: usize = if args.len() == 4 {
-            match &args[3] {
-                Valor::Entero(n) if *n > 0 => *n as usize,
-                _ => 64,
-            }
-        } else {
-            64
-        };
-        let max_body: usize = 1024 * 1024;
+        }
+        if args.len() == 4
+            && let Valor::Entero(n) = &args[3]
+            && *n > 0
+        {
+            max_workers = *n as usize;
+        }
         let sem = std::sync::Arc::new((std::sync::Mutex::new(0usize), std::sync::Condvar::new()));
         let programa = self.programa.clone();
         let globals = self.globals.clone();
@@ -3273,8 +3316,14 @@ impl MaquinaVirtual {
                 }
                 *count += 1;
             }
-            let conn = crate::evaluador::builtin_http_aceptar_simple(
-                &listener, &addr, timeout_ms, max_body,
+            let conn = crate::evaluador::builtin_http_aceptar_simple_cfg(
+                &listener,
+                &addr,
+                timeout_ms,
+                max_body,
+                read_timeout_ms,
+                max_header_bytes,
+                max_headers,
             )
             .map_err(|e| {
                 let (lock, cv) = &*sem;

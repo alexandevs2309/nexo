@@ -554,7 +554,10 @@ funcion main() {{
     ));
     let child = iniciar_server(&script);
     assert!(esperar_puerto(port, 8000));
-    let resp = http_raw(port, "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    let resp = http_raw(
+        port,
+        "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
     assert!(
         resp.to_lowercase().contains("connection: close"),
         "resp: {resp}"
@@ -695,4 +698,26 @@ funcion main() {{
     }
     assert!(resp2.contains("/dos"), "resp2: {resp2}");
     kill_child(child);
+}
+
+#[test]
+fn ws3_http_parser_bytes_smoke() {
+    let req = b"GET /hola?x=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\nok";
+    let (m, ruta, ver, headers, body) =
+        basilisco::evaluador::http_parsear_request_bytes(req, 1024 * 1024).expect("parse");
+    assert_eq!(m, "GET");
+    assert_eq!(ruta, "/hola?x=1");
+    assert_eq!(ver, "HTTP/1.1");
+    assert!(
+        headers
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("host") && v == "localhost")
+    );
+    assert_eq!(body, "ok");
+
+    // basura no debe panicar
+    for n in 0..128u8 {
+        let buf = vec![n; 64];
+        let _ = basilisco::evaluador::http_parsear_request_bytes(&buf, 1024);
+    }
 }
