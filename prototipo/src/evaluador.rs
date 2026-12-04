@@ -6263,7 +6263,7 @@ fn evaluar_builtin(
             }
         }
         "http_aceptar" => {
-            if args.len() != 2 {
+            if args.len() < 2 || args.len() > 3 {
                 return Err(err_builtin(
                     CausaError::FirmaInvalida {
                         funcion: nombre.to_string(),
@@ -6323,6 +6323,24 @@ fn evaluar_builtin(
                         columna,
                     ));
                 }
+            };
+
+            let max_body_bytes: usize = if args.len() == 3 {
+                match &args[2] {
+                    Valor::Entero(n) if *n > 0 => *n as usize,
+                    otro => {
+                        return Err(err_builtin(
+                            CausaError::AsignacionIncompatible {
+                                esperado: "entero (> 0)".to_string(),
+                                obtenido: otro.nombre_tipo().to_string(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                }
+            } else {
+                1024 * 1024
             };
             listener.set_nonblocking(true).ok();
             let inicio = std::time::Instant::now();
@@ -6509,7 +6527,7 @@ fn evaluar_builtin(
                     let _ = s.flush();
                     continue;
                 }
-                if content_length > 1024 * 1024 {
+                if content_length > max_body_bytes {
                     use std::io::Write;
                     let _ = s.write_all(b"HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                     let _ = s.flush();

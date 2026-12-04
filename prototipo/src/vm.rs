@@ -699,12 +699,13 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo("http_aceptar", std::sync::Arc::new(|args: &[Valor]| {
-            if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "http_aceptar".into(), esperado: 2, obtenido: args.len() }); }
+            if args.len() < 2 || args.len() > 3 { return Err(ErrorVm::FirmaInvalida { funcion: "http_aceptar".into(), esperado: 2, obtenido: args.len() }); }
             let (listener, addr) = match &args[0] {
                 Valor::ServidorHttp(arc) => { let g=arc.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<servidor_http>".into(), detalle:"mutex envenenado".into() })?; (g.listener.try_clone().map_err(|e| ErrorVm::ErrorDeRed { url:g.addr.clone(), detalle:e.to_string() })?, g.addr.clone()) }
                 _ => return Err(ErrorVm::TipoEsperado { esperado:"servidor_http", encontrado:"otro" })
             };
             let timeout_ms = match &args[1] { Valor::Entero(n) if *n>=0 => *n as u64, _=> return Err(ErrorVm::TipoEsperado { esperado:"entero", encontrado:"otro" }) };
+            let max_body_bytes: usize = if args.len() == 3 { match &args[2] { Valor::Entero(n) if *n > 0 => *n as usize, _=> return Err(ErrorVm::TipoEsperado { esperado:"entero", encontrado:"otro" }) } } else { 1024 * 1024 };
             listener.set_nonblocking(true).ok();
             let inicio = std::time::Instant::now();
             let (stream, peer, req) = loop {
@@ -795,7 +796,7 @@ impl MaquinaVirtual {
                     let _ = s.flush();
                     continue;
                 }
-                if content_length > 1024*1024 {
+                if content_length > max_body_bytes {
                     use std::io::Write;
                     let _ = s.write_all(b"HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                     let _ = s.flush();
@@ -804,7 +805,7 @@ impl MaquinaVirtual {
                 let mut body_bytes = buf[hend..].to_vec();
                 let mut tmp = [0u8;1024];
                 let mut body_err = false;
-                while body_bytes.len() < content_length { let n=match s.read(&mut tmp){ Ok(0)=>break, Ok(n)=>n, Err(e) if e.kind()==std::io::ErrorKind::WouldBlock || e.kind()==std::io::ErrorKind::TimedOut => break, Err(_)=> { body_err=true; break; } }; body_bytes.extend_from_slice(&tmp[..n]); if body_bytes.len()>1024*1024 { body_err=true; break; } }
+                while body_bytes.len() < content_length { let n=match s.read(&mut tmp){ Ok(0)=>break, Ok(n)=>n, Err(e) if e.kind()==std::io::ErrorKind::WouldBlock || e.kind()==std::io::ErrorKind::TimedOut => break, Err(_)=> { body_err=true; break; } }; body_bytes.extend_from_slice(&tmp[..n]); if body_bytes.len()>max_body_bytes { body_err=true; break; } }
                 if body_err {
                     use std::io::Write;
                     let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");

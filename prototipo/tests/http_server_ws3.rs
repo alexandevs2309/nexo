@@ -484,3 +484,27 @@ funcion main() {{
     assert!(r2.contains("200") && r2.contains("B"), "r2: {r2}");
     kill_child(child);
 }
+
+#[test]
+fn ws3_http_413_limite_configurable() {
+    let _lock = test_lock();
+    let port = 18115u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000, 10)
+  http_responder(c, 200, "", "no-deberia")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let req =
+        "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 20\r\n\r\n12345678901234567890";
+    let resp = http_raw(port, req);
+    assert!(resp.contains("413"), "resp: {resp}");
+    kill_child(child);
+}
