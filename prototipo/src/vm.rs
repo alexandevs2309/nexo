@@ -705,7 +705,7 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "https_escuchar",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 4 {
+                if args.len() < 4 || args.len() > 5 {
                     return Err(ErrorVm::FirmaInvalida {
                         funcion: "https_escuchar".into(),
                         esperado: 4,
@@ -748,12 +748,23 @@ impl MaquinaVirtual {
                         });
                     }
                 };
-                let tls_cfg =
-                    crate::evaluador::cargar_tls_server_config(&cert_path, &key_path, None)
-                        .map_err(|detalle| ErrorVm::ErrorDeRed {
-                            url: cert_path.clone(),
-                            detalle,
-                        })?;
+                let ca_path: Option<String> = if args.len() == 5 {
+                    match &args[4] {
+                        Valor::Texto(s) if !s.is_empty() => Some(s.clone()),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                let tls_cfg = crate::evaluador::cargar_tls_server_config(
+                    &cert_path,
+                    &key_path,
+                    ca_path.as_deref(),
+                )
+                .map_err(|detalle| ErrorVm::ErrorDeRed {
+                    url: cert_path.clone(),
+                    detalle,
+                })?;
                 let addr = format!("{}:{}", host, puerto);
                 let listener =
                     std::net::TcpListener::bind(&addr).map_err(|e| ErrorVm::ErrorDeRed {

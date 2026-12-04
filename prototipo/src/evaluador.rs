@@ -6776,7 +6776,7 @@ fn evaluar_builtin(
             }
         }
         "https_escuchar" => {
-            if args.len() != 4 {
+            if args.len() < 4 || args.len() > 5 {
                 return Err(err_builtin(
                     CausaError::FirmaInvalida {
                         funcion: nombre.to_string(),
