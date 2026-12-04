@@ -281,6 +281,16 @@ pub fn normalizar_valor(v: &Valor) -> ValorNormalizado {
             detalle: "celda".into(),
             identidad_comprobable: false,
         },
+        Valor::ServidorHttp(_) => ValorNormalizado::Opaco {
+            tipo: "servidor_http".into(),
+            detalle: "servidor_http".into(),
+            identidad_comprobable: false,
+        },
+        Valor::ConexionHttp(_) => ValorNormalizado::Opaco {
+            tipo: "conexion_http".into(),
+            detalle: "conexion_http".into(),
+            identidad_comprobable: false,
+        },
     }
 }
 

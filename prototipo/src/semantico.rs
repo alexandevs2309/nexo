@@ -4544,19 +4544,19 @@ impl ContextoSemantico {
                                     *linea,
                                     *columna,
                                 );
-                            } else if let Some(at) = arg_types.first() {
-                                if !matches!(at, TipoSem::Desconocido | TipoSem::Texto) {
-                                    self.error(
-                                        CausaError::TipoParametroIncompatible {
-                                            funcion: nombre.clone(),
-                                            parametro: "arg0".to_string(),
-                                            esperado: "texto".to_string(),
-                                            obtenido: at.nombre(),
-                                        },
-                                        *linea,
-                                        *columna,
-                                    );
-                                }
+                            } else if let Some(at) = arg_types.first()
+                                && !matches!(at, TipoSem::Desconocido | TipoSem::Texto)
+                            {
+                                self.error(
+                                    CausaError::TipoParametroIncompatible {
+                                        funcion: nombre.clone(),
+                                        parametro: "arg0".to_string(),
+                                        esperado: "texto".to_string(),
+                                        obtenido: at.nombre(),
+                                    },
+                                    *linea,
+                                    *columna,
+                                );
                             }
                             TipoSem::Entero
                         }
@@ -4571,19 +4571,19 @@ impl ContextoSemantico {
                                     *linea,
                                     *columna,
                                 );
-                            } else if let Some(at) = arg_types.first() {
-                                if !matches!(at, TipoSem::Desconocido | TipoSem::Entero) {
-                                    self.error(
-                                        CausaError::TipoParametroIncompatible {
-                                            funcion: nombre.clone(),
-                                            parametro: "arg0".to_string(),
-                                            esperado: "entero".to_string(),
-                                            obtenido: at.nombre(),
-                                        },
-                                        *linea,
-                                        *columna,
-                                    );
-                                }
+                            } else if let Some(at) = arg_types.first()
+                                && !matches!(at, TipoSem::Desconocido | TipoSem::Entero)
+                            {
+                                self.error(
+                                    CausaError::TipoParametroIncompatible {
+                                        funcion: nombre.clone(),
+                                        parametro: "arg0".to_string(),
+                                        esperado: "entero".to_string(),
+                                        obtenido: at.nombre(),
+                                    },
+                                    *linea,
+                                    *columna,
+                                );
                             }
                             TipoSem::Nulo
                         }
@@ -4599,69 +4599,68 @@ impl ContextoSemantico {
                                     *columna,
                                 );
                             } else {
-                                if let Some(at) = arg_types.first() {
-                                    if !matches!(at, TipoSem::Desconocido | TipoSem::Entero) {
-                                        self.error(
-                                            CausaError::TipoParametroIncompatible {
-                                                funcion: nombre.clone(),
-                                                parametro: "arg0".to_string(),
-                                                esperado: "entero".to_string(),
-                                                obtenido: at.nombre(),
-                                            },
-                                            *linea,
-                                            *columna,
-                                        );
-                                    }
+                                if let Some(at) = arg_types.first()
+                                    && !matches!(at, TipoSem::Desconocido | TipoSem::Entero)
+                                {
+                                    self.error(
+                                        CausaError::TipoParametroIncompatible {
+                                            funcion: nombre.clone(),
+                                            parametro: "arg0".to_string(),
+                                            esperado: "entero".to_string(),
+                                            obtenido: at.nombre(),
+                                        },
+                                        *linea,
+                                        *columna,
+                                    );
                                 }
-                                if let Some(at) = arg_types.get(1) {
-                                    if !matches!(at, TipoSem::Desconocido | TipoSem::Texto) {
-                                        self.error(
-                                            CausaError::TipoParametroIncompatible {
-                                                funcion: nombre.clone(),
-                                                parametro: "arg1".to_string(),
-                                                esperado: "texto".to_string(),
-                                                obtenido: at.nombre(),
-                                            },
-                                            *linea,
-                                            *columna,
-                                        );
-                                    }
+                                if let Some(at) = arg_types.get(1)
+                                    && !matches!(at, TipoSem::Desconocido | TipoSem::Texto)
+                                {
+                                    self.error(
+                                        CausaError::TipoParametroIncompatible {
+                                            funcion: nombre.clone(),
+                                            parametro: "arg1".to_string(),
+                                            esperado: "texto".to_string(),
+                                            obtenido: at.nombre(),
+                                        },
+                                        *linea,
+                                        *columna,
+                                    );
                                 }
-                                if let Some(at) = arg_types.get(2) {
-                                    if !matches!(
+                                if let Some(at) = arg_types.get(2)
+                                    && !matches!(
                                         at,
                                         TipoSem::Desconocido
                                             | TipoSem::Lista(_)
                                             | TipoSem::Arreglo(_, _)
                                             | TipoSem::Nulo
-                                    ) {
-                                        self.error(
-                                            CausaError::TipoParametroIncompatible {
-                                                funcion: nombre.clone(),
-                                                parametro: "arg2".to_string(),
-                                                esperado: "lista".to_string(),
-                                                obtenido: at.nombre(),
-                                            },
-                                            *linea,
-                                            *columna,
-                                        );
-                                    }
+                                    )
+                                {
+                                    self.error(
+                                        CausaError::TipoParametroIncompatible {
+                                            funcion: nombre.clone(),
+                                            parametro: "arg2".to_string(),
+                                            esperado: "lista".to_string(),
+                                            obtenido: at.nombre(),
+                                        },
+                                        *linea,
+                                        *columna,
+                                    );
                                 }
-                                if argumentos.len() == 4 {
-                                    if let Some(at) = arg_types.get(3) {
-                                        if !matches!(at, TipoSem::Desconocido | TipoSem::Texto) {
-                                            self.error(
-                                                CausaError::TipoParametroIncompatible {
-                                                    funcion: nombre.clone(),
-                                                    parametro: "arg3".to_string(),
-                                                    esperado: "texto".to_string(),
-                                                    obtenido: at.nombre(),
-                                                },
-                                                *linea,
-                                                *columna,
-                                            );
-                                        }
-                                    }
+                                if argumentos.len() == 4
+                                    && let Some(at) = arg_types.get(3)
+                                    && !matches!(at, TipoSem::Desconocido | TipoSem::Texto)
+                                {
+                                    self.error(
+                                        CausaError::TipoParametroIncompatible {
+                                            funcion: nombre.clone(),
+                                            parametro: "arg3".to_string(),
+                                            esperado: "texto".to_string(),
+                                            obtenido: at.nombre(),
+                                        },
+                                        *linea,
+                                        *columna,
+                                    );
                                 }
                             }
                             // Tipo de retorno dinámico; si el literal tipo_retorno es conocido, inferir.

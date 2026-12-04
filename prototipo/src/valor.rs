@@ -76,6 +76,10 @@ pub enum Valor {
         variante: u32,
         payload: Vec<Valor>,
     },
+    /// Servidor HTTP experimental (WS3, D3-A aprobado para prototipo). No productivo.
+    ServidorHttp(Arc<Mutex<ServidorHttpInterno>>),
+    /// Conexión HTTP experimental (WS3). Contiene request parseada y stream para responder.
+    ConexionHttp(Arc<Mutex<ConexionHttpInterno>>),
 }
 
 /// Estado interno de un archivo abierto (ADR-0013 §3.5). Opaco para el código BASILISCO.
@@ -91,6 +95,32 @@ pub struct ArchivoInterno {
     pub lector: Option<BufReader<File>>,
     /// Escritor con búfer (solo en modo "escribir" o "agregar").
     pub escritor: Option<BufWriter<File>>,
+}
+
+/// Estado interno de servidor HTTP experimental (WS3). No productivo.
+#[derive(Debug)]
+pub struct ServidorHttpInterno {
+    pub listener: std::net::TcpListener,
+    pub addr: String,
+}
+
+/// Request HTTP parseada mínima (WS3 experimental).
+#[derive(Debug, Clone)]
+pub struct HttpReqInterno {
+    pub metodo: String,
+    pub ruta: String,
+    pub version: String,
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+}
+
+/// Estado interno de conexión HTTP experimental (WS3).
+#[derive(Debug)]
+pub struct ConexionHttpInterno {
+    pub stream: std::net::TcpStream,
+    pub peer: String,
+    pub req: Option<HttpReqInterno>,
+    pub respondida: bool,
 }
 
 impl Clone for Valor {
@@ -136,6 +166,8 @@ impl Clone for Valor {
                 variante: *variante,
                 payload: payload.clone(),
             },
+            Valor::ServidorHttp(a) => Valor::ServidorHttp(Arc::clone(a)),
+            Valor::ConexionHttp(a) => Valor::ConexionHttp(Arc::clone(a)),
         }
     }
 }
@@ -169,6 +201,8 @@ impl std::fmt::Debug for Valor {
             } => {
                 write!(f, "EnumNominal({tipo_id}, {variante}, {payload:?})")
             }
+            Valor::ServidorHttp(_) => write!(f, "ServidorHttp(<opaco>)"),
+            Valor::ConexionHttp(_) => write!(f, "ConexionHttp(<opaco>)"),
         }
     }
 }
@@ -190,6 +224,8 @@ impl PartialEq for Valor {
             (Valor::Archivo(a), Valor::Archivo(b)) => Arc::ptr_eq(a, b),
             (Valor::Modulo(a), Valor::Modulo(b)) => Arc::ptr_eq(a, b),
             (Valor::Celda(a), Valor::Celda(b)) => Arc::ptr_eq(a, b),
+            (Valor::ServidorHttp(a), Valor::ServidorHttp(b)) => Arc::ptr_eq(a, b),
+            (Valor::ConexionHttp(a), Valor::ConexionHttp(b)) => Arc::ptr_eq(a, b),
             (
                 Valor::ClausuraMir {
                     nombre: a,
@@ -338,6 +374,8 @@ impl Valor {
             Valor::Celda(_) => "celda",
             Valor::EstructuraNominal { .. } => "estructura",
             Valor::EnumNominal { .. } => "enumeracion",
+            Valor::ServidorHttp(_) => "servidor_http",
+            Valor::ConexionHttp(_) => "conexion_http",
         }
     }
 }
@@ -624,6 +662,8 @@ impl Valor {
             Valor::Celda(_) => false,
             Valor::EstructuraNominal { .. } => false,
             Valor::EnumNominal { .. } => false,
+            Valor::ServidorHttp(_) => false,
+            Valor::ConexionHttp(_) => false,
         }
     }
 
@@ -654,6 +694,8 @@ impl Valor {
             Valor::Celda(_) => f64::NAN,
             Valor::EstructuraNominal { .. } => f64::NAN,
             Valor::EnumNominal { .. } => f64::NAN,
+            Valor::ServidorHttp(_) => f64::NAN,
+            Valor::ConexionHttp(_) => f64::NAN,
         }
     }
 }
@@ -747,6 +789,20 @@ impl fmt::Display for Valor {
                     write!(f, ")")?;
                 }
                 write!(f, ">")
+            }
+            Valor::ServidorHttp(srv) => {
+                let addr = srv
+                    .lock()
+                    .map(|s| s.addr.clone())
+                    .unwrap_or_else(|_| "?".into());
+                write!(f, "<servidor_http {addr}>")
+            }
+            Valor::ConexionHttp(c) => {
+                let peer = c
+                    .lock()
+                    .map(|x| x.peer.clone())
+                    .unwrap_or_else(|_| "?".into());
+                write!(f, "<conexion_http {peer}>")
             }
         }
     }

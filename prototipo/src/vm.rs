@@ -640,6 +640,460 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo(
+            "http_escuchar",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_escuchar".into(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    });
+                }
+                let host = match &args[0] {
+                    Valor::Texto(s) => s.clone(),
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "texto",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let puerto = match &args[1] {
+                    Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "entero",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let addr = format!("{}:{}", host, puerto);
+                let listener =
+                    std::net::TcpListener::bind(&addr).map_err(|e| ErrorVm::ErrorDeRed {
+                        url: addr.clone(),
+                        detalle: e.to_string(),
+                    })?;
+                listener.set_nonblocking(false).ok();
+                Ok(Valor::ServidorHttp(std::sync::Arc::new(
+                    std::sync::Mutex::new(crate::valor::ServidorHttpInterno { listener, addr }),
+                )))
+            }),
+        );
+        self.registrar_nativo(
+            "http_cerrar_servidor",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_cerrar_servidor".into(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    });
+                }
+                match &args[0] {
+                    Valor::ServidorHttp(_) => Ok(Valor::Nulo),
+                    _ => Err(ErrorVm::TipoEsperado {
+                        esperado: "servidor_http",
+                        encontrado: "otro",
+                    }),
+                }
+            }),
+        );
+        self.registrar_nativo("http_aceptar", std::sync::Arc::new(|args: &[Valor]| {
+            if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "http_aceptar".into(), esperado: 2, obtenido: args.len() }); }
+            let (listener, addr) = match &args[0] {
+                Valor::ServidorHttp(arc) => { let g=arc.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<servidor_http>".into(), detalle:"mutex envenenado".into() })?; (g.listener.try_clone().map_err(|e| ErrorVm::ErrorDeRed { url:g.addr.clone(), detalle:e.to_string() })?, g.addr.clone()) }
+                _ => return Err(ErrorVm::TipoEsperado { esperado:"servidor_http", encontrado:"otro" })
+            };
+            let timeout_ms = match &args[1] { Valor::Entero(n) if *n>=0 => *n as u64, _=> return Err(ErrorVm::TipoEsperado { esperado:"entero", encontrado:"otro" }) };
+            listener.set_nonblocking(true).ok();
+            let inicio = std::time::Instant::now();
+            let (stream, peer, req) = loop {
+                if inicio.elapsed().as_millis() as u64 >= timeout_ms {
+                    return Err(ErrorVm::ErrorDeRed { url: addr.clone(), detalle:"timeout esperando conexión".into() });
+                }
+                let (mut s, p) = match listener.accept() {
+                    Ok((s,p)) => (s, p.to_string()),
+                    Err(e) if e.kind()==std::io::ErrorKind::WouldBlock => { std::thread::sleep(std::time::Duration::from_millis(10)); continue; }
+                    Err(e) => return Err(ErrorVm::ErrorDeRed { url: addr.clone(), detalle: e.to_string() }),
+                };
+                s.set_nonblocking(false).ok();
+                let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(5000)));
+                let _ = s.set_write_timeout(Some(std::time::Duration::from_millis(5000)));
+                use std::io::Read;
+                let mut buf = Vec::new(); let mut tmp=[0u8;1024]; let mut header_end=None; let mut read_err=false; let mut timed_out=false;
+                while header_end.is_none() && buf.len() < 64*1024 {
+                    let n = match s.read(&mut tmp) { Ok(0)=>break, Ok(n)=>n, Err(e) if e.kind()==std::io::ErrorKind::WouldBlock || e.kind()==std::io::ErrorKind::TimedOut => { timed_out=true; break; }, Err(_)=>{ read_err=true; break; } };
+                    buf.extend_from_slice(&tmp[..n]);
+                    if let Some(pos)=buf.windows(4).position(|w| w==b"\r\n\r\n") { header_end=Some(pos+4); }
+                }
+                if read_err || header_end.is_none() {
+                    use std::io::Write;
+                    let status_line: &[u8] = if buf.len() >= 64 * 1024 { b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" } else if timed_out { b"HTTP/1.1 408 Request Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" } else { b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" };
+                    let _ = s.write_all(status_line);
+                    let _ = s.flush();
+                    continue;
+                }
+                let hend = header_end.unwrap();
+                if hend > 16 * 1024 {
+                    use std::io::Write;
+                    let _ = s.write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.flush();
+                    continue;
+                }
+                let head = String::from_utf8_lossy(&buf[..hend]).to_string();
+                let mut lines = head.split("\r\n");
+                let req_line = lines.next().unwrap_or("");
+                if req_line.len() > 8192 {
+                    use std::io::Write;
+                    let _ = s.write_all(b"HTTP/1.1 414 URI Too Long\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.flush();
+                    continue;
+                }
+                let mut parts = req_line.split_whitespace();
+                let metodo = parts.next().unwrap_or("").to_string();
+                let ruta = parts.next().unwrap_or("").to_string();
+                let version = parts.next().unwrap_or("").to_string();
+                let extra = parts.next();
+                let metodo_ok = !metodo.is_empty() && metodo.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
+                let ruta_ok = !ruta.is_empty() && (ruta.starts_with('/') || ruta == "*") && ruta.len() <= 8192;
+                let version_ok = version == "HTTP/1.1" || version == "HTTP/1.0";
+                if !metodo_ok || !ruta_ok || !version_ok || extra.is_some() {
+                    use std::io::Write;
+                    let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.flush();
+                    continue;
+                }
+                let mut headers=Vec::new(); let mut content_length: usize=0; let mut bad_header=false; let mut too_many_headers=false; let mut unsupported_te=false;
+                for l in lines {
+                    if l.is_empty() { break; }
+                    if l.len() > 8192 { bad_header = true; break; }
+                    if let Some((k,v)) = l.split_once(':') {
+                        let k=k.trim().to_string(); let v=v.trim().to_string();
+                        let token_ok = !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '!'|'#'|'$'|'%'|'&'|'\''|'*'|'+'|'-'|'.'|'^'|'_'|'`'|'|'|'~'));
+                        if !token_ok || v.chars().any(|c| c=='\r' || c=='\n') { bad_header = true; break; }
+                        if k.eq_ignore_ascii_case("content-length") { content_length = v.trim().parse::<usize>().unwrap_or(usize::MAX); }
+                        if k.eq_ignore_ascii_case("transfer-encoding") && v.to_lowercase().contains("chunked") { unsupported_te = true; }
+                        headers.push((k,v));
+                        if headers.len() > 100 { too_many_headers = true; break; }
+                    } else { bad_header = true; break; }
+                }
+                if too_many_headers {
+                    use std::io::Write;
+                    let _ = s.write_all(b"HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.flush();
+                    continue;
+                }
+                if bad_header {
+                    use std::io::Write;
+                    let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.flush();
+                    continue;
+                }
+                if unsupported_te {
+                    use std::io::Write;
+                    let _ = s.write_all(b"HTTP/1.1 501 Not Implemented\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.flush();
+                    continue;
+                }
+                if content_length > 1024*1024 {
+                    use std::io::Write;
+                    let _ = s.write_all(b"HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.flush();
+                    continue;
+                }
+                let mut body_bytes = buf[hend..].to_vec();
+                let mut tmp = [0u8;1024];
+                let mut body_err = false;
+                while body_bytes.len() < content_length { let n=match s.read(&mut tmp){ Ok(0)=>break, Ok(n)=>n, Err(e) if e.kind()==std::io::ErrorKind::WouldBlock || e.kind()==std::io::ErrorKind::TimedOut => break, Err(_)=> { body_err=true; break; } }; body_bytes.extend_from_slice(&tmp[..n]); if body_bytes.len()>1024*1024 { body_err=true; break; } }
+                if body_err {
+                    use std::io::Write;
+                    let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.flush();
+                    continue;
+                }
+                if body_bytes.len() > content_length { body_bytes.truncate(content_length); }
+                let body = String::from_utf8_lossy(&body_bytes).to_string();
+                let req = crate::valor::HttpReqInterno { metodo, ruta, version, headers, body };
+                break (s, p, req);
+            };
+            Ok(Valor::ConexionHttp(std::sync::Arc::new(std::sync::Mutex::new(crate::valor::ConexionHttpInterno { stream, peer, req: Some(req), respondida:false }))))
+        }));
+        self.registrar_nativo(
+            "http_responder",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 4 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_responder".into(),
+                        esperado: 4,
+                        obtenido: args.len(),
+                    });
+                }
+                let arc = match &args[0] {
+                    Valor::ConexionHttp(a) => std::sync::Arc::clone(a),
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "conexion_http",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let status = match &args[1] {
+                    Valor::Entero(n) if *n >= 100 && *n <= 599 => *n as u16,
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "entero",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                let mut resp_headers: Vec<(String, String)> = Vec::new();
+                match &args[2] {
+                    Valor::Objeto(m) => {
+                        for (k, v) in m {
+                            let vs = match v {
+                                Valor::Texto(s) => s.clone(),
+                                _ => format!("{}", v),
+                            };
+                            resp_headers.push((k.clone(), vs));
+                        }
+                    }
+                    Valor::Texto(s) if s.is_empty() => {}
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "objeto o texto",
+                            encontrado: "otro",
+                        });
+                    }
+                }
+                let body = match &args[3] {
+                    Valor::Texto(s) => s.clone(),
+                    otro => {
+                        let jv = crate::evaluador::valor_a_json(otro).map_err(|e| {
+                            ErrorVm::ErrorDeRed {
+                                url: "<conexion_http>".into(),
+                                detalle: format!("body no serializable: {e}"),
+                            }
+                        })?;
+                        serde_json::to_string(&jv).map_err(|e| ErrorVm::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: e.to_string(),
+                        })?
+                    }
+                };
+                let mut conn = arc.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                    url: "<conexion_http>".into(),
+                    detalle: "mutex envenenado".into(),
+                })?;
+                if conn.respondida {
+                    return Err(ErrorVm::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: "conexión ya respondida".into(),
+                    });
+                }
+                let reason = match status {
+                    200 => "OK",
+                    201 => "Created",
+                    400 => "Bad Request",
+                    404 => "Not Found",
+                    500 => "Internal Server Error",
+                    _ => "OK",
+                };
+                let mut resp = format!("HTTP/1.1 {} {}\r\n", status, reason);
+                let has_ct = resp_headers
+                    .iter()
+                    .any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
+                let has_cl = resp_headers
+                    .iter()
+                    .any(|(k, _)| k.eq_ignore_ascii_case("content-length"));
+                if !has_ct {
+                    resp.push_str("Content-Type: text/plain; charset=utf-8\r\n");
+                }
+                if !has_cl {
+                    resp.push_str(&format!("Content-Length: {}\r\n", body.len()));
+                }
+                resp.push_str("Connection: close\r\n");
+                for (k, v) in &resp_headers {
+                    resp.push_str(&format!("{}: {}\r\n", k, v));
+                }
+                resp.push_str("\r\n");
+                resp.push_str(&body);
+                use std::io::Write;
+                conn.stream
+                    .write_all(resp.as_bytes())
+                    .map_err(|e| ErrorVm::ErrorDeRed {
+                        url: conn.peer.clone(),
+                        detalle: e.to_string(),
+                    })?;
+                conn.stream.flush().ok();
+                conn.respondida = true;
+                Ok(Valor::Nulo)
+            }),
+        );
+        self.registrar_nativo(
+            "http_req_metodo",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_req_metodo".into(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    });
+                }
+                match &args[0] {
+                    Valor::ConexionHttp(a) => {
+                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        })?;
+                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
+                            url: g.peer.clone(),
+                            detalle: "sin request".into(),
+                        })?;
+                        Ok(Valor::Texto(r.metodo.clone()))
+                    }
+                    _ => Err(ErrorVm::TipoEsperado {
+                        esperado: "conexion_http",
+                        encontrado: "otro",
+                    }),
+                }
+            }),
+        );
+        self.registrar_nativo(
+            "http_req_ruta",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_req_ruta".into(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    });
+                }
+                match &args[0] {
+                    Valor::ConexionHttp(a) => {
+                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        })?;
+                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
+                            url: g.peer.clone(),
+                            detalle: "sin request".into(),
+                        })?;
+                        Ok(Valor::Texto(r.ruta.clone()))
+                    }
+                    _ => Err(ErrorVm::TipoEsperado {
+                        esperado: "conexion_http",
+                        encontrado: "otro",
+                    }),
+                }
+            }),
+        );
+        self.registrar_nativo(
+            "http_req_cuerpo",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_req_cuerpo".into(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    });
+                }
+                match &args[0] {
+                    Valor::ConexionHttp(a) => {
+                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        })?;
+                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
+                            url: g.peer.clone(),
+                            detalle: "sin request".into(),
+                        })?;
+                        Ok(Valor::Texto(r.body.clone()))
+                    }
+                    _ => Err(ErrorVm::TipoEsperado {
+                        esperado: "conexion_http",
+                        encontrado: "otro",
+                    }),
+                }
+            }),
+        );
+        self.registrar_nativo(
+            "http_req_header",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_req_header".into(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    });
+                }
+                let nombre_h = match &args[1] {
+                    Valor::Texto(s) => s.to_lowercase(),
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "texto",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                match &args[0] {
+                    Valor::ConexionHttp(a) => {
+                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        })?;
+                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
+                            url: g.peer.clone(),
+                            detalle: "sin request".into(),
+                        })?;
+                        for (k, v) in &r.headers {
+                            if k.to_lowercase() == nombre_h {
+                                return Ok(Valor::Texto(v.clone()));
+                            }
+                        }
+                        Ok(Valor::Nulo)
+                    }
+                    _ => Err(ErrorVm::TipoEsperado {
+                        esperado: "conexion_http",
+                        encontrado: "otro",
+                    }),
+                }
+            }),
+        );
+        self.registrar_nativo(
+            "http_req_query",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_req_query".into(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    });
+                }
+                match &args[0] {
+                    Valor::ConexionHttp(a) => {
+                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        })?;
+                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
+                            url: g.peer.clone(),
+                            detalle: "sin request".into(),
+                        })?;
+                        let q = r
+                            .ruta
+                            .split_once('?')
+                            .map(|(_, q)| q.to_string())
+                            .unwrap_or_default();
+                        Ok(Valor::Texto(q))
+                    }
+                    _ => Err(ErrorVm::TipoEsperado {
+                        esperado: "conexion_http",
+                        encontrado: "otro",
+                    }),
+                }
+            }),
+        );
+        self.registrar_nativo(
             "longitud",
             std::sync::Arc::new(|args: &[Valor]| {
                 if args.len() != 1 {

@@ -1,0 +1,449 @@
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+fn test_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+fn bsk_bin() -> String {
+    if let Ok(p) = std::env::var("CARGO_BIN_EXE_bsk") {
+        return p;
+    }
+    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/debug/bsk");
+    if cfg!(windows) {
+        p.set_extension("exe");
+    }
+    if p.exists() {
+        return p.to_string_lossy().to_string();
+    }
+    "bsk".to_string()
+}
+
+fn escribir_script(contenido: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join("basilisco_ws3_tests");
+    fs::create_dir_all(&dir).unwrap();
+    let p = dir.join(format!(
+        "test_{}.bsk",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::write(&p, contenido).unwrap();
+    p
+}
+
+fn iniciar_server(script: &std::path::Path) -> Child {
+    Command::new(bsk_bin())
+        .args(["run", script.to_string_lossy().as_ref()])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn bsk")
+}
+
+fn esperar_puerto(port: u16, timeout_ms: u64) -> bool {
+    let inicio = Instant::now();
+    while inicio.elapsed() < Duration::from_millis(timeout_ms) {
+        if TcpStream::connect_timeout(
+            &format!("127.0.0.1:{port}").parse().unwrap(),
+            Duration::from_millis(100),
+        )
+        .is_ok()
+        {
+            // Give server a moment to enter accept loop
+            std::thread::sleep(Duration::from_millis(100));
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
+fn http_raw(port: u16, req: &str) -> String {
+    let mut s = TcpStream::connect(format!("127.0.0.1:{port}")).expect("connect");
+    s.set_read_timeout(Some(Duration::from_secs(3))).ok();
+    s.write_all(req.as_bytes()).unwrap();
+    s.flush().ok();
+    let mut buf = Vec::new();
+    let _ = s.read_to_end(&mut buf);
+    String::from_utf8_lossy(&buf).to_string()
+}
+
+fn kill_child(mut c: Child) {
+    let _ = c.kill();
+    let _ = c.wait();
+}
+
+#[test]
+fn ws3_http_get_200() {
+    let _lock = test_lock();
+    let port = 18101u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  si http_req_ruta(c) == "/hola" {{
+    http_responder(c, 200, "", "ok")
+  }} sino {{
+    http_responder(c, 404, "", "nf")
+  }}
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000), "server no arrancó");
+    let resp = http_raw(port, "GET /hola HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(resp.contains("200"), "resp: {resp}");
+    assert!(resp.contains("ok"), "resp: {resp}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_404() {
+    let _lock = test_lock();
+    let port = 18102u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  http_responder(c, 404, json_parsear("{{\"Content-Type\":\"application/json\"}}"), "{{\"error\":\"nf\"}}")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let resp = http_raw(port, "GET /nope HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(resp.contains("404"), "resp: {resp}");
+    assert!(
+        resp.contains("no encontrado") || resp.contains("nf"),
+        "resp: {resp}"
+    );
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_post_echo() {
+    let _lock = test_lock();
+    let port = 18103u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  sea body = http_req_cuerpo(c)
+  http_responder(c, 200, "", body)
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let req = "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\n\r\nping";
+    let resp = http_raw(port, req);
+    assert!(resp.contains("200"), "resp: {resp}");
+    assert!(resp.contains("ping"), "resp: {resp}");
+    kill_child(child);
+}
+
+fn iniciar_server_arbol(script: &std::path::Path) -> Child {
+    Command::new(bsk_bin())
+        .args(["--motor=arbol", "run", script.to_string_lossy().as_ref()])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn bsk arbol")
+}
+
+#[test]
+fn ws3_http_get_200_arbol() {
+    let _lock = test_lock();
+    let port = 18104u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  http_responder(c, 200, "", "ok-arbol")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server_arbol(&script);
+    assert!(esperar_puerto(port, 8000), "server arbol no arrancó");
+    let resp = http_raw(port, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(resp.contains("200"), "resp: {resp}");
+    assert!(resp.contains("ok-arbol"), "resp: {resp}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_sobrevive_request_mala() {
+    let _lock = test_lock();
+    let port = 18105u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 8000)
+  http_responder(c, 200, "", "despues-de-mala")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    // Conexión mala: cierra sin enviar request HTTP completo
+    {
+        let mut s = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        let _ = s.write_all(b"GET /incompleto"); // sin \r\n\r\n
+        // drop cierra
+    }
+    // El server debe recuperarse y aceptar la siguiente buena
+    std::thread::sleep(Duration::from_millis(200));
+    let resp = http_raw(port, "GET /ok HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(resp.contains("200"), "resp: {resp}");
+    assert!(resp.contains("despues-de-mala"), "resp: {resp}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_400_request_line_invalida() {
+    let _lock = test_lock();
+    let port = 18106u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  http_responder(c, 200, "", "no-deberia")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let resp = http_raw(port, "BADREQUEST\r\n\r\n");
+    assert!(resp.contains("400"), "resp: {resp}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_431_demasiados_headers() {
+    let _lock = test_lock();
+    let port = 18107u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 8000)
+  http_responder(c, 200, "", "ok-despues-431")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let mut req = String::from("GET / HTTP/1.1\r\nHost: localhost\r\n");
+    for i in 0..120 {
+        req.push_str(&format!("X-H{i}: v\r\n"));
+    }
+    req.push_str("\r\n");
+    let resp = http_raw(port, &req);
+    assert!(resp.contains("431"), "resp: {resp}");
+    // server should survive and accept next good request
+    std::thread::sleep(Duration::from_millis(200));
+    let resp2 = http_raw(port, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(resp2.contains("200"), "resp2: {resp2}");
+    assert!(resp2.contains("ok-despues-431"), "resp2: {resp2}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_413_body_grande() {
+    let _lock = test_lock();
+    let port = 18108u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  http_responder(c, 200, "", "no-deberia")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let req = format!(
+        "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\nx",
+        1024 * 1024 + 1
+    );
+    let resp = http_raw(port, &req);
+    assert!(resp.contains("413"), "resp: {resp}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_414_uri_larga() {
+    let _lock = test_lock();
+    let port = 18109u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  http_responder(c, 200, "", "no-deberia")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let long_path = "/".to_string() + &"a".repeat(9000);
+    let req = format!("GET {} HTTP/1.1\r\nHost: localhost\r\n\r\n", long_path);
+    let resp = http_raw(port, &req);
+    assert!(resp.contains("414") || resp.contains("400"), "resp: {resp}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_501_chunked() {
+    let _lock = test_lock();
+    let port = 18110u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  http_responder(c, 200, "", "no-deberia")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let req = "POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n";
+    let resp = http_raw(port, req);
+    assert!(resp.contains("501"), "resp: {resp}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_fuzz_resiliencia() {
+    let _lock = test_lock();
+    let port = 18111u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 10000)
+  http_responder(c, 200, "", "ok-tras-fuzz")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    // Enviar basura/random que no es HTTP válido
+    for _ in 0..20 {
+        if let Ok(mut s) = TcpStream::connect(format!("127.0.0.1:{port}")) {
+            let _ = s.set_write_timeout(Some(Duration::from_millis(200)));
+            let _ = s.write_all(b"\x00\x01\x02GARBAGE\r\n\r\n");
+            let _ = s.flush();
+            // drop
+        }
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    let resp = http_raw(port, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(resp.contains("200"), "resp: {resp}");
+    assert!(resp.contains("ok-tras-fuzz"), "resp: {resp}");
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_carga_secuencial() {
+    let _lock = test_lock();
+    let port = 18112u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea i = 0
+  mientras i < 50 {{
+    sea c = http_aceptar(srv, 5000)
+    sea ruta = http_req_ruta(c)
+    si ruta == "/ping" {{
+      http_responder(c, 200, "", "pong")
+    }} sino {{
+      http_responder(c, 404, "", "nf")
+    }}
+    i = i + 1
+  }}
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    for _ in 0..50 {
+        let resp = http_raw(port, "GET /ping HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assert!(
+            resp.contains("200") && resp.contains("pong"),
+            "resp: {resp}"
+        );
+    }
+    kill_child(child);
+}
+
+#[test]
+fn ws3_http_408_timeout_lectura() {
+    let _lock = test_lock();
+    let port = 18113u16;
+    let script = escribir_script(&format!(
+        r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 10000)
+  http_responder(c, 200, "", "no-deberia")
+  http_cerrar_servidor(srv)
+}}
+"#
+    ));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let mut s = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+    let _ = s.set_read_timeout(Some(Duration::from_secs(8)));
+    // Enviar headers parciales y no completar \r\n\r\n
+    let _ = s.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n");
+    let _ = s.flush();
+    let mut buf = Vec::new();
+    let _ = s.read_to_end(&mut buf);
+    let resp = String::from_utf8_lossy(&buf).to_string();
+    assert!(resp.contains("408") || resp.contains("400"), "resp: {resp}");
+    kill_child(child);
+}
