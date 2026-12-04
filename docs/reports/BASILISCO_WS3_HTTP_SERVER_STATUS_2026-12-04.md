@@ -7,7 +7,7 @@
 
 ## Alcance implementado
 
-Builtins en TW+VM: `http_escuchar`, `http_aceptar`, `http_responder`, `http_cerrar_servidor`, `http_req_metodo`, `http_req_ruta`, `http_req_cuerpo`, `http_req_header`, `http_req_query`, `http_req_path`.
+Builtins en TW+VM: `http_escuchar`, `http_aceptar`, `http_responder`, `http_cerrar_servidor`, `http_req_metodo`, `http_req_ruta`, `http_req_cuerpo`, `http_req_header`, `http_req_query`, `http_req_path`, `http_servir`.
 `iniciar_tarea` acepta args extra (dispatcher concurrente por conexión).
 
 ## Hardening/parser
@@ -25,11 +25,11 @@ Builtins en TW+VM: `http_escuchar`, `http_aceptar`, `http_responder`, `http_cerr
 - `cargo fmt --check` PASS
 - `cargo clippy --all-targets --all-features -- -D warnings` PASS
 - `cargo test --test diferencial_vm` PASS (154 passed, 0 failed)
-- `cargo test --test http_server_ws3 -- --test-threads=1` PASS (15 passed, 0 failed; incluye 400/408/413/414/431/501, TW, resiliencia fuzz smoke, carga 50 req secuencial, concurrencia por tareas, límite body configurable)
+- `cargo test --test http_server_ws3 -- --test-threads=1` PASS (17 passed, 0 failed; incluye 400/408/413/414/431/501, TW, resiliencia fuzz smoke, carga 50 req secuencial, concurrencia por tareas, límite body configurable, connection close, http_servir pool)
 
 ## Límites / no reclamado
 
 - No TLS, HTTP/2, keep-alive, chunked, multipart, streaming, websocket.
-- Concurrencia: soportada vía `iniciar_tarea("handler", conn)` (hilos). Pool/backpressure: pendiente en runtime (patrón por canal posible, sin builtin dedicado).
+- Concurrencia: `http_servir(srv, handler, timeout_ms?, max_workers?)` con pool acotado/backpressure (TW+VM). También `iniciar_tarea("handler", conn)` manual.
 - Sin fuzzing cargo-fuzz/afl; sin benchmark formal publicado; sin certificación multiplataforma.
 - No registry productivo / D3 completo / D2 certificado. No modificar governance files.

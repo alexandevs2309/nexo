@@ -909,10 +909,12 @@ impl MaquinaVirtual {
                 let has_cl = resp_headers
                     .iter()
                     .any(|(k, _)| k.eq_ignore_ascii_case("content-length"));
-                let wants_close = resp_headers.iter().any(|(k, v)| {
+                let _wants_close = resp_headers.iter().any(|(k, v)| {
                     k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
                 });
-                let keep_alive = conn.keep_alive && !wants_close;
+                // P0: cierre explícito. keep-alive pipelining no implementado.
+                let keep_alive = false;
+                let _ = conn.keep_alive;
                 if !has_ct {
                     resp.push_str("Content-Type: text/plain; charset=utf-8\r\n");
                 }
