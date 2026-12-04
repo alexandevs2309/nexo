@@ -2978,6 +2978,7 @@ impl MaquinaVirtual {
         match callee {
             "iniciar_tarea" if !args.is_empty() => return self.iniciar_tarea(args),
             "esperar_tarea" if !args.is_empty() => return self.esperar_tarea(args),
+            "http_servir" if args.len() >= 2 => return self.http_servir(args),
             _ => {}
         }
         // Fallback: función nativa registrada (FFI / integrada).
@@ -3131,6 +3132,109 @@ impl MaquinaVirtual {
         let id = tareas.len();
         tareas.push(Some(handle));
         Ok(Valor::Entero(id as i64))
+    }
+
+    /// `http_servir(srv, handler, timeout_ms?, max_workers?)`: loop de accept con pool acotado.
+    fn http_servir(&mut self, args: &[Valor]) -> Result<Valor, ErrorVm> {
+        let (listener, addr) = match &args[0] {
+            Valor::ServidorHttp(arc) => {
+                let g = arc.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                    url: "<servidor_http>".into(),
+                    detalle: "mutex envenenado".into(),
+                })?;
+                (
+                    g.listener.try_clone().map_err(|e| ErrorVm::ErrorDeRed {
+                        url: g.addr.clone(),
+                        detalle: e.to_string(),
+                    })?,
+                    g.addr.clone(),
+                )
+            }
+            _ => {
+                return Err(ErrorVm::TipoEsperado {
+                    esperado: "servidor_http",
+                    encontrado: "otro",
+                });
+            }
+        };
+        let func_name = match &args[1] {
+            Valor::Texto(s) => s.clone(),
+            _ => {
+                return Err(ErrorVm::TipoEsperado {
+                    esperado: "texto",
+                    encontrado: "otro",
+                });
+            }
+        };
+        if !self.indice.contains_key(&func_name) {
+            return Err(ErrorVm::TareaFuncionNoEncontrada { nombre: func_name });
+        }
+        let timeout_ms = if args.len() >= 3 {
+            match &args[2] {
+                Valor::Entero(n) if *n >= 0 => *n as u64,
+                _ => 30000,
+            }
+        } else {
+            30000
+        };
+        let max_workers: usize = if args.len() == 4 {
+            match &args[3] {
+                Valor::Entero(n) if *n > 0 => *n as usize,
+                _ => 64,
+            }
+        } else {
+            64
+        };
+        let max_body: usize = 1024 * 1024;
+        let sem = std::sync::Arc::new((std::sync::Mutex::new(0usize), std::sync::Condvar::new()));
+        let programa = self.programa.clone();
+        let globals = self.globals.clone();
+        let salida = std::sync::Arc::clone(&self.salida);
+        let canales_ctx = crate::evaluador::canales_actual();
+        let tareas_ctx = crate::evaluador::tareas_actual();
+        loop {
+            {
+                let (lock, cv) = &*sem;
+                let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
+                while *count >= max_workers {
+                    count = cv.wait(count).unwrap_or_else(|e| e.into_inner());
+                }
+                *count += 1;
+            }
+            let conn = crate::evaluador::builtin_http_aceptar_simple(
+                &listener, &addr, timeout_ms, max_body,
+            )
+            .map_err(|e| {
+                let (lock, cv) = &*sem;
+                let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
+                *count = count.saturating_sub(1);
+                cv.notify_one();
+                ErrorVm::ErrorDeRed {
+                    url: addr.clone(),
+                    detalle: e,
+                }
+            })?;
+            let prog = programa.clone();
+            let gl = globals.clone();
+            let sal = std::sync::Arc::clone(&salida);
+            let fn_name = func_name.clone();
+            let sem2 = std::sync::Arc::clone(&sem);
+            let ch = canales_ctx.clone();
+            let ta = tareas_ctx.clone();
+            std::thread::spawn(move || {
+                crate::evaluador::instalar_registros(ch, ta);
+                let mut vm = MaquinaVirtual::nuevo(prog);
+                vm.registrar_stdlib();
+                vm.globals = gl;
+                vm.salida = sal;
+                vm.inicializado = true;
+                let _ = vm.ejecutar(&fn_name, &[conn]);
+                let (lock, cv) = &*sem2;
+                let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
+                *count = count.saturating_sub(1);
+                cv.notify_one();
+            });
+        }
     }
 
     /// `esperar_tarea(id)`: espera (join) la tarea y devuelve su valor.

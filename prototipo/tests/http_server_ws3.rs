@@ -508,3 +508,29 @@ funcion main() {{
     assert!(resp.contains("413"), "resp: {resp}");
     kill_child(child);
 }
+
+#[test]
+fn ws3_http_servir_pool() {
+    let _lock = test_lock();
+    let port = 18116u16;
+    let script = escribir_script(&format!(r#"
+funcion manejar(conn) {{
+  sea ruta = http_req_path(conn)
+  si ruta == "/hola" {{ http_responder(conn, 200, "", "ok") }}
+  sino {{ http_responder(conn, 404, "", "nf") }}
+  retornar nulo
+}}
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  http_servir(srv, "manejar", 5000, 4)
+}}
+"#));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let r1 = http_raw(port, "GET /hola HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    let r2 = http_raw(port, "GET /x HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(r1.contains("200") && r1.contains("ok"), "r1: {r1}");
+    assert!(r2.contains("404") && r2.contains("nf"), "r2: {r2}");
+    kill_child(child);
+}
