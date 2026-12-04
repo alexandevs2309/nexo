@@ -1048,6 +1048,13 @@ impl MaquinaVirtual {
                 conn.respondida = true;
                 conn.keep_alive = keep_alive;
                 crate::evaluador::http_metric_inc_responses();
+                crate::evaluador::http_metric_inc_status(status, body.len() as u64);
+                eprintln!(
+                    "[basilisco-http] response status={} bytes={} peer={}",
+                    status,
+                    body.len(),
+                    conn.peer
+                );
                 Ok(Valor::Nulo)
             }),
         );
@@ -1072,6 +1079,8 @@ impl MaquinaVirtual {
                 conn.respondida = true;
                 conn.keep_alive = false;
                 crate::evaluador::http_metric_inc_responses();
+                crate::evaluador::http_metric_inc_status(status, body.len() as u64);
+                eprintln!("[basilisco-http] response status={} bytes={} peer={} chunked=1", status, body.len(), conn.peer);
                 Ok(Valor::Nulo)
             }),
         );
@@ -1171,6 +1180,7 @@ impl MaquinaVirtual {
                 conn.respondida = true;
                 conn.keep_alive = false;
                 crate::evaluador::http_metric_inc_responses();
+                eprintln!("[basilisco-http] response peer={} chunked=fin", conn.peer);
                 Ok(Valor::Nulo)
             }),
         );
@@ -1325,6 +1335,14 @@ impl MaquinaVirtual {
                 conn.stream.flush().ok();
                 conn.respondida = true;
                 crate::evaluador::http_metric_inc_responses();
+                crate::evaluador::http_metric_inc_status(status, bytes.len() as u64);
+                eprintln!(
+                    "[basilisco-http] response status={} bytes={} peer={} file={}",
+                    status,
+                    bytes.len(),
+                    conn.peer,
+                    ruta
+                );
                 Ok(Valor::Nulo)
             }),
         );
