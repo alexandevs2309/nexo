@@ -21,3 +21,9 @@ jobs:
         run: cargo build --manifest-path prototipo/Cargo.toml --bin bsk
       - name: Smoke
         run: cargo run --manifest-path prototipo/Cargo.toml --bin bsk -- version
+      - name: Web demo smoke (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          chmod +x examples/web_demo_basilisco/test_smoke.sh
+          BSK="$PWD/prototipo/target/debug/bsk" ./examples/web_demo_basilisco/test_smoke.sh

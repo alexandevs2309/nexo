@@ -1877,6 +1877,24 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo(
+            "json_intentar_parsear",
+            std::sync::Arc::new(|args: &[Valor]| {
+                let texto = match args.first() {
+                    Some(Valor::Texto(s)) => s.clone(),
+                    _ => {
+                        return Err(ErrorVm::TipoEsperado {
+                            esperado: "texto",
+                            encontrado: "otro",
+                        });
+                    }
+                };
+                match serde_json::from_str::<serde_json::Value>(&texto) {
+                    Ok(jv) => Ok(json_a_valor(jv)),
+                    Err(_) => Ok(Valor::Nulo),
+                }
+            }),
+        );
+        self.registrar_nativo(
             "json_serializar",
             std::sync::Arc::new(|args: &[Valor]| {
                 let jv =

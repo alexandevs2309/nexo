@@ -668,6 +668,7 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "llamar_ffi",
     "descargar_ffi",
     "json_parsear",
+    "json_intentar_parsear",
     "json_serializar",
     "json_obtener",
     "ahora",
@@ -5099,6 +5100,7 @@ fn es_builtin(nombre: &str) -> bool {
             | "llamar_ffi"
             | "descargar_ffi"
             | "json_parsear"
+            | "json_intentar_parsear"
             | "json_serializar"
             | "json_obtener"
             | "ahora"
@@ -9662,6 +9664,37 @@ fn evaluar_builtin(
                 )
             })?;
             Ok(json_a_valor(jv))
+        }
+
+        "json_intentar_parsear" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: "json_intentar_parsear".to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let texto = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            match serde_json::from_str::<serde_json::Value>(&texto) {
+                Ok(jv) => Ok(json_a_valor(jv)),
+                Err(_) => Ok(Valor::Nulo),
+            }
         }
 
         "json_serializar" => {
