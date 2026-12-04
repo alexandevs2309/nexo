@@ -721,3 +721,28 @@ fn ws3_http_parser_bytes_smoke() {
         let _ = basilisco::evaluador::http_parsear_request_bytes(&buf, 1024);
     }
 }
+
+#[test]
+fn ws3_http_streaming_chunked() {
+    let _lock = test_lock();
+    let port = 18120u16;
+    let script = escribir_script(&format!(r#"
+funcion main() {{
+  sea srv = http_escuchar("127.0.0.1", {port})
+  mostrar "ready"
+  sea c = http_aceptar(srv, 5000)
+  http_responder_inicio(c, 200, "text/plain; charset=utf-8")
+  http_enviar_chunk(c, "hola ")
+  http_enviar_chunk(c, "mundo")
+  http_responder_fin(c)
+  http_cerrar_servidor(srv)
+}}
+"#));
+    let child = iniciar_server(&script);
+    assert!(esperar_puerto(port, 8000));
+    let resp = http_raw(port, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(resp.contains("200"), "resp: {resp}");
+    assert!(resp.to_lowercase().contains("transfer-encoding: chunked"), "resp: {resp}");
+    assert!(resp.contains("hola ") && resp.contains("mundo"), "resp: {resp}");
+    kill_child(child);
+}

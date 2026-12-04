@@ -1,0 +1,23 @@
+name: CI Multiplataforma (prep)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-smoke:
+    name: build-smoke-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --manifest-path prototipo/Cargo.toml --bin bsk
+      - name: Smoke
+        run: cargo run --manifest-path prototipo/Cargo.toml --bin bsk -- version
