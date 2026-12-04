@@ -1094,6 +1094,40 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo(
+            "http_req_path",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 {
+                    return Err(ErrorVm::FirmaInvalida {
+                        funcion: "http_req_path".into(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    });
+                }
+                match &args[0] {
+                    Valor::ConexionHttp(a) => {
+                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        })?;
+                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
+                            url: g.peer.clone(),
+                            detalle: "sin request".into(),
+                        })?;
+                        let pth = r
+                            .ruta
+                            .split_once('?')
+                            .map(|(p, _)| p.to_string())
+                            .unwrap_or_else(|| r.ruta.clone());
+                        Ok(Valor::Texto(pth))
+                    }
+                    _ => Err(ErrorVm::TipoEsperado {
+                        esperado: "conexion_http",
+                        encontrado: "otro",
+                    }),
+                }
+            }),
+        );
+        self.registrar_nativo(
             "longitud",
             std::sync::Arc::new(|args: &[Valor]| {
                 if args.len() != 1 {
@@ -3066,6 +3100,7 @@ impl MaquinaVirtual {
         let salida = std::sync::Arc::clone(&self.salida);
         let canales_ctx = crate::evaluador::canales_actual();
         let tareas_ctx = crate::evaluador::tareas_actual();
+        let tarea_args: Vec<Valor> = args[1..].to_vec();
         let handle = std::thread::spawn(move || {
             crate::evaluador::instalar_registros(canales_ctx, tareas_ctx);
             let mut vm = MaquinaVirtual::nuevo(programa);
@@ -3074,7 +3109,7 @@ impl MaquinaVirtual {
             vm.globals = globals;
             vm.salida = salida;
             vm.inicializado = true; // no re-ejecutar __init
-            vm.ejecutar(&func_name, &[])
+            vm.ejecutar(&func_name, &tarea_args)
                 .map(|v| v.unwrap_or(Valor::Nulo))
                 .map_err(|e| e.to_string())
         });

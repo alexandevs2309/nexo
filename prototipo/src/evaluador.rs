@@ -684,6 +684,7 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "http_req_cuerpo",
     "http_req_header",
     "http_req_query",
+    "http_req_path",
 ];
 
 impl CausaError {
@@ -5105,6 +5106,7 @@ fn es_builtin(nombre: &str) -> bool {
             | "http_req_cuerpo"
             | "http_req_header"
             | "http_req_query"
+            | "http_req_path"
     )
 }
 
@@ -6964,6 +6966,57 @@ fn evaluar_builtin(
                 )),
             }
         }
+        "http_req_path" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::ConexionHttp(a) => {
+                    let g = a.lock().map_err(|_| {
+                        err_builtin(
+                            CausaError::ErrorDeRed {
+                                url: "<conexion_http>".into(),
+                                detalle: "mutex envenenado".into(),
+                            },
+                            linea,
+                            columna,
+                        )
+                    })?;
+                    let r = g.req.as_ref().ok_or_else(|| {
+                        err_builtin(
+                            CausaError::ErrorDeRed {
+                                url: g.peer.clone(),
+                                detalle: "sin request".into(),
+                            },
+                            linea,
+                            columna,
+                        )
+                    })?;
+                    let pth = r
+                        .ruta
+                        .split_once('?')
+                        .map(|(p, _)| p.to_string())
+                        .unwrap_or_else(|| r.ruta.clone());
+                    Ok(Valor::Texto(pth))
+                }
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "conexion_http".into(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
         "abs" => {
             if args.len() != 1 {
                 return Err(err_builtin(
@@ -7789,7 +7842,7 @@ fn evaluar_builtin(
             }
         }
         "iniciar_tarea" => {
-            if args.len() != 1 {
+            if args.is_empty() {
                 return Err(err_builtin(
                     CausaError::FirmaInvalida {
                         funcion: nombre.to_string(),
@@ -7823,12 +7876,21 @@ fn evaluar_builtin(
             let env_clone = entorno.clone();
             let canales_ctx = canales_actual();
             let tareas_ctx = tareas_actual();
+            let tarea_args: Vec<Valor> = args[1..].to_vec();
             let handle = thread::spawn(move || {
                 instalar_registros(canales_ctx, tareas_ctx);
                 let mut env = env_clone;
+                let argumentos = tarea_args
+                    .into_iter()
+                    .map(|v| Expresion::Literal {
+                        valor: v,
+                        linea: 0,
+                        columna: 0,
+                    })
+                    .collect();
                 let expr = Expresion::Llamada {
                     nombre: func_name.clone(),
-                    argumentos: Vec::new(),
+                    argumentos,
                     argumentos_tipo: Vec::new(),
                     linea: 0,
                     columna: 0,
