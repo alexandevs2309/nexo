@@ -5625,179 +5625,18 @@ fn err_builtin(causa: CausaError, linea: usize, columna: usize) -> ErrorEjecucio
     error(causa, linea, columna)
 }
 
-fn evaluar_builtin(
+fn evaluar_builtin_json(
     nombre: &str,
     args: &[Valor],
     linea: usize,
     columna: usize,
-    entorno: &mut Entorno,
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
-        "leer" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let mut entrada = String::new();
-            match io::stdin().lock().read_line(&mut entrada) {
-                Ok(0) => Ok(Valor::Texto(String::new())),
-                Ok(_) => {
-                    if entrada.ends_with('\n') {
-                        entrada.pop();
-                    }
-                    if entrada.ends_with('\r') {
-                        entrada.pop();
-                    }
-                    Ok(Valor::Texto(entrada))
-                }
-                Err(e) => Err(err_builtin(
-                    CausaError::ErrorDeArchivo {
-                        ruta: "<stdin>".to_string(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_entero" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let mut entrada = String::new();
-            io::stdin().lock().read_line(&mut entrada).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorDeArchivo {
-                        ruta: "<stdin>".to_string(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            if entrada.ends_with('\n') {
-                entrada.pop();
-            }
-            if entrada.ends_with('\r') {
-                entrada.pop();
-            }
-            let texto = entrada.trim();
-            match texto.parse::<i64>() {
-                Ok(v) => Ok(Valor::Entero(v)),
-                Err(_) => Err(err_builtin(
-                    CausaError::EntradaInvalida {
-                        esperado: "entero".to_string(),
-                        obtenido: entrada,
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_decimal" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let mut entrada = String::new();
-            io::stdin().lock().read_line(&mut entrada).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorDeArchivo {
-                        ruta: "<stdin>".to_string(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            if entrada.ends_with('\n') {
-                entrada.pop();
-            }
-            if entrada.ends_with('\r') {
-                entrada.pop();
-            }
-            let texto = entrada.trim();
-            match Valor::decimal_desde_lexema(texto) {
-                Ok(v) => Ok(v),
-                Err(_) => Err(err_builtin(
-                    CausaError::EntradaInvalida {
-                        esperado: "decimal".to_string(),
-                        obtenido: entrada,
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_real" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let mut entrada = String::new();
-            io::stdin().lock().read_line(&mut entrada).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorDeArchivo {
-                        ruta: "<stdin>".to_string(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            if entrada.ends_with('\n') {
-                entrada.pop();
-            }
-            if entrada.ends_with('\r') {
-                entrada.pop();
-            }
-            let texto = entrada.trim();
-            match texto.parse::<f64>() {
-                Ok(v) => Ok(Valor::Real(v)),
-                Err(_) => Err(err_builtin(
-                    CausaError::EntradaInvalida {
-                        esperado: "real".to_string(),
-                        obtenido: entrada,
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "longitud" => {
+        "json_parsear" => {
             if args.len() != 1 {
                 return Err(err_builtin(
                     CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
+                        funcion: "json_parsear".to_string(),
                         esperado: 1,
                         obtenido: args.len(),
                     },
@@ -5805,797 +5644,7 @@ fn evaluar_builtin(
                     columna,
                 ));
             }
-            match &args[0] {
-                Valor::Texto(t) => Ok(Valor::Entero(t.chars().count() as i64)),
-                Valor::Lista(v) => Ok(Valor::Entero(v.len() as i64)),
-                Valor::Arreglo(v) => Ok(Valor::Entero(v.len() as i64)),
-                Valor::Objeto(m) => Ok(Valor::Entero(m.len() as i64)),
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, lista, arreglo u objeto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "empieza_con" => {
-            binario_texto_logico(args, nombre, linea, columna, |t, sub| t.starts_with(sub))
-        }
-        "termina_con" => {
-            binario_texto_logico(args, nombre, linea, columna, |t, sub| t.ends_with(sub))
-        }
-        "es_vacio" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(t) => Ok(Valor::Logico(t.is_empty())),
-                Valor::Arreglo(e) | Valor::Lista(e) => Ok(Valor::Logico(e.is_empty())),
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, arreglo o lista".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "mayusculas" => unario_texto(args, nombre, linea, columna, |t| t.to_uppercase()),
-        "minusculas" => unario_texto(args, nombre, linea, columna, |t| t.to_lowercase()),
-        "recortar" => unario_texto(args, nombre, linea, columna, |t| t.trim().to_string()),
-        "repetir" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Texto(s), Valor::Entero(n)) => {
-                    if *n < 0 {
-                        return Err(err_builtin(
-                            CausaError::AsignacionIncompatible {
-                                esperado: "entero no negativo".to_string(),
-                                obtenido: "entero negativo".to_string(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    Ok(Valor::Texto(s.repeat(*n as usize)))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, entero".to_string(),
-                        obtenido: format!(
-                            "{}, {}",
-                            args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                            args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                        ),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "reemplazar" => {
-            if args.len() != 3 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 3,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1], &args[2]) {
-                (Valor::Texto(t), Valor::Texto(buscar), Valor::Texto(nuevo)) => {
-                    Ok(Valor::Texto(t.replace(buscar, nuevo)))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "subcadena" => {
-            if args.len() != 3 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 3,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1], &args[2]) {
-                (Valor::Texto(t), Valor::Entero(inicio), Valor::Entero(fin)) => {
-                    let chars: Vec<char> = t.chars().collect();
-                    if *inicio < 0 || *fin < 0 || *inicio > *fin || *fin as usize > chars.len() {
-                        let indice = if *inicio < 0 {
-                            *inicio
-                        } else if *fin < 0 {
-                            *fin
-                        } else if *inicio > *fin {
-                            *inicio
-                        } else {
-                            *fin
-                        };
-                        return Err(err_builtin(
-                            CausaError::IndiceTextoFueraDeRango {
-                                indice,
-                                longitud: chars.len(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    let s: String = chars[*inicio as usize..*fin as usize].iter().collect();
-                    Ok(Valor::Texto(s))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, entero, entero".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "dividir" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Texto(t), Valor::Texto(sep)) => {
-                    if sep.is_empty() {
-                        return Err(err_builtin(CausaError::SeparadorVacio, linea, columna));
-                    }
-                    let partes: Vec<Valor> =
-                        t.split(sep).map(|p| Valor::Texto(p.to_string())).collect();
-                    Ok(Valor::Lista(partes))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "unir" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Lista(items), Valor::Texto(sep)) => {
-                    let mut partes = Vec::new();
-                    for item in items {
-                        match item {
-                            Valor::Texto(s) => partes.push(s.clone()),
-                            otro => {
-                                return Err(err_builtin(
-                                    CausaError::ConversionTextoInvalida {
-                                        valor: otro.to_string(),
-                                        esperado: "texto".to_string(),
-                                    },
-                                    linea,
-                                    columna,
-                                ));
-                            }
-                        }
-                    }
-                    Ok(Valor::Texto(partes.join(sep)))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "lista<texto>, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "a_entero" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(t) => match t.trim().parse::<i64>() {
-                    Ok(v) => Ok(Valor::Entero(v)),
-                    Err(_) => Err(err_builtin(
-                        CausaError::ConversionTextoInvalida {
-                            valor: t.clone(),
-                            esperado: "entero".to_string(),
-                        },
-                        linea,
-                        columna,
-                    )),
-                },
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "a_decimal" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(t) => match Valor::decimal_desde_lexema(t.trim()) {
-                    Ok(v) => Ok(v),
-                    Err(_) => Err(err_builtin(
-                        CausaError::ConversionTextoInvalida {
-                            valor: t.clone(),
-                            esperado: "decimal".to_string(),
-                        },
-                        linea,
-                        columna,
-                    )),
-                },
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "a_real" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(t) => match t.trim().parse::<f64>() {
-                    Ok(v) => Ok(Valor::Real(v)),
-                    Err(_) => Err(err_builtin(
-                        CausaError::ConversionTextoInvalida {
-                            valor: t.clone(),
-                            esperado: "real".to_string(),
-                        },
-                        linea,
-                        columna,
-                    )),
-                },
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "texto" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            Ok(Valor::Texto(args[0].to_string()))
-        }
-        "abrir" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Texto(ruta), Valor::Texto(modo)) => {
-                    // D1-A: unificar política de rutas con validar_ruta_archivo.
-                    let ruta_segura = validar_ruta_archivo(ruta, entorno, linea, columna)?;
-                    let ruta_segura_str = ruta_segura.display().to_string();
-                    let file_result = match modo.as_str() {
-                        "leer" => File::open(&ruta_segura),
-                        "escribir" => OpenOptions::new()
-                            .write(true)
-                            .create(true)
-                            .truncate(true)
-                            .open(&ruta_segura),
-                        "agregar" => OpenOptions::new()
-                            .append(true)
-                            .create(true)
-                            .open(&ruta_segura),
-                        _ => {
-                            return Err(err_builtin(
-                                CausaError::ErrorDeArchivo {
-                                    ruta: ruta_segura_str.clone(),
-                                    detalle: format!("modo inválido: {modo}"),
-                                },
-                                linea,
-                                columna,
-                            ));
-                        }
-                    };
-                    let archivo = match file_result {
-                        Ok(f) => f,
-                        Err(e) => {
-                            if e.kind() == io::ErrorKind::NotFound {
-                                return Err(err_builtin(
-                                    CausaError::ArchivoNoEncontrado {
-                                        ruta: ruta_segura_str.clone(),
-                                    },
-                                    linea,
-                                    columna,
-                                ));
-                            }
-                            if e.kind() == io::ErrorKind::PermissionDenied {
-                                return Err(err_builtin(
-                                    CausaError::PermisosDenegados {
-                                        ruta: ruta_segura_str.clone(),
-                                    },
-                                    linea,
-                                    columna,
-                                ));
-                            }
-                            return Err(err_builtin(
-                                CausaError::ErrorDeArchivo {
-                                    ruta: ruta_segura_str.clone(),
-                                    detalle: e.to_string(),
-                                },
-                                linea,
-                                columna,
-                            ));
-                        }
-                    };
-                    let (lector, escritor) = match modo.as_str() {
-                        "leer" => (Some(BufReader::new(archivo)), None),
-                        "escribir" | "agregar" => (None, Some(BufWriter::new(archivo))),
-                        _ => (None, None),
-                    };
-                    Ok(Valor::Archivo(std::sync::Arc::new(std::sync::Mutex::new(
-                        crate::valor::ArchivoInterno {
-                            ruta: ruta_segura_str,
-                            modo: modo.clone(),
-                            cerrado: false,
-                            lector,
-                            escritor,
-                        },
-                    ))))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_linea" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Archivo(arc) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    let lector = guard.lector.as_mut().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: "archivo no abierto en modo lectura".to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let mut linea_texto = String::new();
-                    match lector.read_line(&mut linea_texto) {
-                        Ok(0) => Ok(Valor::Texto(String::new())),
-                        Ok(_) => {
-                            if linea_texto.ends_with('\n') {
-                                linea_texto.pop();
-                            }
-                            if linea_texto.ends_with('\r') {
-                                linea_texto.pop();
-                            }
-                            Ok(Valor::Texto(linea_texto))
-                        }
-                        Err(e) => Err(err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: e.to_string(),
-                            },
-                            linea,
-                            columna,
-                        )),
-                    }
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_todo" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Archivo(arc) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    let lector = guard.lector.as_mut().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: "archivo no abierto en modo lectura".to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let mut contenido = String::new();
-                    match lector.read_to_string(&mut contenido) {
-                        Ok(_) => Ok(Valor::Texto(contenido)),
-                        Err(e) => Err(err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: e.to_string(),
-                            },
-                            linea,
-                            columna,
-                        )),
-                    }
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "escribir" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Archivo(arc), Valor::Texto(t)) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    let escritor = guard.escritor.as_mut().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: "archivo no abierto en modo escritura".to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    escritor.write_all(t.as_bytes()).map_err(|e| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: e.to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    Ok(Valor::Nulo)
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "escribir_linea" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Archivo(arc), Valor::Texto(t)) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    let escritor = guard.escritor.as_mut().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: "archivo no abierto en modo escritura".to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    writeln!(escritor, "{t}").map_err(|e| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: e.to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    Ok(Valor::Nulo)
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "cerrar" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Archivo(arc) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    guard.cerrado = true;
-                    guard.lector = None;
-                    guard.escritor = None;
-                    Ok(Valor::Nulo)
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "fin_de_archivo" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Archivo(arc) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    match guard.lector.as_mut() {
-                        Some(lector) => {
-                            let buf = lector.fill_buf().map_err(|e| {
-                                err_builtin(
-                                    CausaError::ErrorDeArchivo {
-                                        ruta: ruta.clone(),
-                                        detalle: e.to_string(),
-                                    },
-                                    linea,
-                                    columna,
-                                )
-                            })?;
-                            Ok(Valor::Logico(buf.is_empty()))
-                        }
-                        None => Ok(Valor::Logico(false)),
-                    }
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "ahora" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            Ok(crate::fechas::ahora())
-        }
-        "fecha_actual" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            Ok(crate::fechas::fecha_actual())
-        }
-        "formatear_fecha" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let ms = match &args[0] {
-                Valor::Entero(v) => *v,
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let formato = match &args[1] {
+            let texto = match &args[0] {
                 Valor::Texto(s) => s.clone(),
                 otro => {
                     return Err(err_builtin(
@@ -6608,8 +5657,138 @@ fn evaluar_builtin(
                     ));
                 }
             };
-            Ok(crate::fechas::formatear_fecha(ms, &formato))
+            let jv: serde_json::Value = serde_json::from_str(&texto).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorJson {
+                        detalle: format!("JSON inválido: {e}"),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            Ok(json_a_valor(jv))
         }
+
+        "json_intentar_parsear" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: "json_intentar_parsear".to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let texto = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            match serde_json::from_str::<serde_json::Value>(&texto) {
+                Ok(jv) => Ok(json_a_valor(jv)),
+                Err(_) => Ok(Valor::Nulo),
+            }
+        }
+
+        "json_serializar" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: "json_serializar".to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let jv = valor_a_json(&args[0]).map_err(|msg| {
+                err_builtin(
+                    CausaError::ErrorJson {
+                        detalle: format!("valor no serializable en JSON: {msg}"),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            let s = serde_json::to_string(&jv).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorJson {
+                        detalle: format!("no se pudo serializar JSON: {e}"),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            Ok(Valor::Texto(s))
+        }
+
+        "json_obtener" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: "json_obtener".to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let mapa = match &args[0] {
+                Valor::Objeto(m) => m.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "objeto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let clave = match &args[1] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            Ok(mapa.get(&clave).cloned().unwrap_or(Valor::Nulo))
+        }
+
+        _ => Err(err_builtin(
+            CausaError::VariableNoDefinida(nombre.to_string()),
+            linea,
+            columna,
+        )),
+    }
+}
+fn evaluar_builtin_http(
+    nombre: &str,
+    args: &[Valor],
+    linea: usize,
+    columna: usize,
+    entorno: &mut Entorno,
+) -> Result<Valor, ErrorEjecucion> {
+    match nombre {
         "http_get" => {
             if args.len() != 1 {
                 return Err(err_builtin(
@@ -8398,6 +7577,1001 @@ fn evaluar_builtin(
                 });
             }
         }
+        _ => Err(err_builtin(
+            CausaError::VariableNoDefinida(nombre.to_string()),
+            linea,
+            columna,
+        )),
+    }
+}
+fn evaluar_builtin(
+    nombre: &str,
+    args: &[Valor],
+    linea: usize,
+    columna: usize,
+    entorno: &mut Entorno,
+) -> Result<Valor, ErrorEjecucion> {
+    match nombre {
+        "leer" => {
+            if !args.is_empty() {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 0,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let mut entrada = String::new();
+            match io::stdin().lock().read_line(&mut entrada) {
+                Ok(0) => Ok(Valor::Texto(String::new())),
+                Ok(_) => {
+                    if entrada.ends_with('\n') {
+                        entrada.pop();
+                    }
+                    if entrada.ends_with('\r') {
+                        entrada.pop();
+                    }
+                    Ok(Valor::Texto(entrada))
+                }
+                Err(e) => Err(err_builtin(
+                    CausaError::ErrorDeArchivo {
+                        ruta: "<stdin>".to_string(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "leer_entero" => {
+            if !args.is_empty() {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 0,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let mut entrada = String::new();
+            io::stdin().lock().read_line(&mut entrada).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeArchivo {
+                        ruta: "<stdin>".to_string(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            if entrada.ends_with('\n') {
+                entrada.pop();
+            }
+            if entrada.ends_with('\r') {
+                entrada.pop();
+            }
+            let texto = entrada.trim();
+            match texto.parse::<i64>() {
+                Ok(v) => Ok(Valor::Entero(v)),
+                Err(_) => Err(err_builtin(
+                    CausaError::EntradaInvalida {
+                        esperado: "entero".to_string(),
+                        obtenido: entrada,
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "leer_decimal" => {
+            if !args.is_empty() {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 0,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let mut entrada = String::new();
+            io::stdin().lock().read_line(&mut entrada).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeArchivo {
+                        ruta: "<stdin>".to_string(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            if entrada.ends_with('\n') {
+                entrada.pop();
+            }
+            if entrada.ends_with('\r') {
+                entrada.pop();
+            }
+            let texto = entrada.trim();
+            match Valor::decimal_desde_lexema(texto) {
+                Ok(v) => Ok(v),
+                Err(_) => Err(err_builtin(
+                    CausaError::EntradaInvalida {
+                        esperado: "decimal".to_string(),
+                        obtenido: entrada,
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "leer_real" => {
+            if !args.is_empty() {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 0,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let mut entrada = String::new();
+            io::stdin().lock().read_line(&mut entrada).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeArchivo {
+                        ruta: "<stdin>".to_string(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            if entrada.ends_with('\n') {
+                entrada.pop();
+            }
+            if entrada.ends_with('\r') {
+                entrada.pop();
+            }
+            let texto = entrada.trim();
+            match texto.parse::<f64>() {
+                Ok(v) => Ok(Valor::Real(v)),
+                Err(_) => Err(err_builtin(
+                    CausaError::EntradaInvalida {
+                        esperado: "real".to_string(),
+                        obtenido: entrada,
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "longitud" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Texto(t) => Ok(Valor::Entero(t.chars().count() as i64)),
+                Valor::Lista(v) => Ok(Valor::Entero(v.len() as i64)),
+                Valor::Arreglo(v) => Ok(Valor::Entero(v.len() as i64)),
+                Valor::Objeto(m) => Ok(Valor::Entero(m.len() as i64)),
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto, lista, arreglo u objeto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "empieza_con" => {
+            binario_texto_logico(args, nombre, linea, columna, |t, sub| t.starts_with(sub))
+        }
+        "termina_con" => {
+            binario_texto_logico(args, nombre, linea, columna, |t, sub| t.ends_with(sub))
+        }
+        "es_vacio" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Texto(t) => Ok(Valor::Logico(t.is_empty())),
+                Valor::Arreglo(e) | Valor::Lista(e) => Ok(Valor::Logico(e.is_empty())),
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto, arreglo o lista".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "mayusculas" => unario_texto(args, nombre, linea, columna, |t| t.to_uppercase()),
+        "minusculas" => unario_texto(args, nombre, linea, columna, |t| t.to_lowercase()),
+        "recortar" => unario_texto(args, nombre, linea, columna, |t| t.trim().to_string()),
+        "repetir" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Texto(s), Valor::Entero(n)) => {
+                    if *n < 0 {
+                        return Err(err_builtin(
+                            CausaError::AsignacionIncompatible {
+                                esperado: "entero no negativo".to_string(),
+                                obtenido: "entero negativo".to_string(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                    Ok(Valor::Texto(s.repeat(*n as usize)))
+                }
+                _ => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto, entero".to_string(),
+                        obtenido: format!(
+                            "{}, {}",
+                            args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
+                            args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
+                        ),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "reemplazar" => {
+            if args.len() != 3 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 3,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match (&args[0], &args[1], &args[2]) {
+                (Valor::Texto(t), Valor::Texto(buscar), Valor::Texto(nuevo)) => {
+                    Ok(Valor::Texto(t.replace(buscar, nuevo)))
+                }
+                _ => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: args[0].nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "subcadena" => {
+            if args.len() != 3 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 3,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match (&args[0], &args[1], &args[2]) {
+                (Valor::Texto(t), Valor::Entero(inicio), Valor::Entero(fin)) => {
+                    let chars: Vec<char> = t.chars().collect();
+                    if *inicio < 0 || *fin < 0 || *inicio > *fin || *fin as usize > chars.len() {
+                        let indice = if *inicio < 0 {
+                            *inicio
+                        } else if *fin < 0 {
+                            *fin
+                        } else if *inicio > *fin {
+                            *inicio
+                        } else {
+                            *fin
+                        };
+                        return Err(err_builtin(
+                            CausaError::IndiceTextoFueraDeRango {
+                                indice,
+                                longitud: chars.len(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                    let s: String = chars[*inicio as usize..*fin as usize].iter().collect();
+                    Ok(Valor::Texto(s))
+                }
+                _ => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto, entero, entero".to_string(),
+                        obtenido: args[0].nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "dividir" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Texto(t), Valor::Texto(sep)) => {
+                    if sep.is_empty() {
+                        return Err(err_builtin(CausaError::SeparadorVacio, linea, columna));
+                    }
+                    let partes: Vec<Valor> =
+                        t.split(sep).map(|p| Valor::Texto(p.to_string())).collect();
+                    Ok(Valor::Lista(partes))
+                }
+                _ => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto, texto".to_string(),
+                        obtenido: args[0].nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "unir" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Lista(items), Valor::Texto(sep)) => {
+                    let mut partes = Vec::new();
+                    for item in items {
+                        match item {
+                            Valor::Texto(s) => partes.push(s.clone()),
+                            otro => {
+                                return Err(err_builtin(
+                                    CausaError::ConversionTextoInvalida {
+                                        valor: otro.to_string(),
+                                        esperado: "texto".to_string(),
+                                    },
+                                    linea,
+                                    columna,
+                                ));
+                            }
+                        }
+                    }
+                    Ok(Valor::Texto(partes.join(sep)))
+                }
+                _ => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "lista<texto>, texto".to_string(),
+                        obtenido: args[0].nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "a_entero" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Texto(t) => match t.trim().parse::<i64>() {
+                    Ok(v) => Ok(Valor::Entero(v)),
+                    Err(_) => Err(err_builtin(
+                        CausaError::ConversionTextoInvalida {
+                            valor: t.clone(),
+                            esperado: "entero".to_string(),
+                        },
+                        linea,
+                        columna,
+                    )),
+                },
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "a_decimal" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Texto(t) => match Valor::decimal_desde_lexema(t.trim()) {
+                    Ok(v) => Ok(v),
+                    Err(_) => Err(err_builtin(
+                        CausaError::ConversionTextoInvalida {
+                            valor: t.clone(),
+                            esperado: "decimal".to_string(),
+                        },
+                        linea,
+                        columna,
+                    )),
+                },
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "a_real" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Texto(t) => match t.trim().parse::<f64>() {
+                    Ok(v) => Ok(Valor::Real(v)),
+                    Err(_) => Err(err_builtin(
+                        CausaError::ConversionTextoInvalida {
+                            valor: t.clone(),
+                            esperado: "real".to_string(),
+                        },
+                        linea,
+                        columna,
+                    )),
+                },
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "texto" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            Ok(Valor::Texto(args[0].to_string()))
+        }
+        "abrir" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Texto(ruta), Valor::Texto(modo)) => {
+                    // D1-A: unificar política de rutas con validar_ruta_archivo.
+                    let ruta_segura = validar_ruta_archivo(ruta, entorno, linea, columna)?;
+                    let ruta_segura_str = ruta_segura.display().to_string();
+                    let file_result = match modo.as_str() {
+                        "leer" => File::open(&ruta_segura),
+                        "escribir" => OpenOptions::new()
+                            .write(true)
+                            .create(true)
+                            .truncate(true)
+                            .open(&ruta_segura),
+                        "agregar" => OpenOptions::new()
+                            .append(true)
+                            .create(true)
+                            .open(&ruta_segura),
+                        _ => {
+                            return Err(err_builtin(
+                                CausaError::ErrorDeArchivo {
+                                    ruta: ruta_segura_str.clone(),
+                                    detalle: format!("modo inválido: {modo}"),
+                                },
+                                linea,
+                                columna,
+                            ));
+                        }
+                    };
+                    let archivo = match file_result {
+                        Ok(f) => f,
+                        Err(e) => {
+                            if e.kind() == io::ErrorKind::NotFound {
+                                return Err(err_builtin(
+                                    CausaError::ArchivoNoEncontrado {
+                                        ruta: ruta_segura_str.clone(),
+                                    },
+                                    linea,
+                                    columna,
+                                ));
+                            }
+                            if e.kind() == io::ErrorKind::PermissionDenied {
+                                return Err(err_builtin(
+                                    CausaError::PermisosDenegados {
+                                        ruta: ruta_segura_str.clone(),
+                                    },
+                                    linea,
+                                    columna,
+                                ));
+                            }
+                            return Err(err_builtin(
+                                CausaError::ErrorDeArchivo {
+                                    ruta: ruta_segura_str.clone(),
+                                    detalle: e.to_string(),
+                                },
+                                linea,
+                                columna,
+                            ));
+                        }
+                    };
+                    let (lector, escritor) = match modo.as_str() {
+                        "leer" => (Some(BufReader::new(archivo)), None),
+                        "escribir" | "agregar" => (None, Some(BufWriter::new(archivo))),
+                        _ => (None, None),
+                    };
+                    Ok(Valor::Archivo(std::sync::Arc::new(std::sync::Mutex::new(
+                        crate::valor::ArchivoInterno {
+                            ruta: ruta_segura_str,
+                            modo: modo.clone(),
+                            cerrado: false,
+                            lector,
+                            escritor,
+                        },
+                    ))))
+                }
+                _ => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto, texto".to_string(),
+                        obtenido: args[0].nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "leer_linea" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Archivo(arc) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
+                    }
+                    let ruta = guard.ruta.clone();
+                    let lector = guard.lector.as_mut().ok_or_else(|| {
+                        err_builtin(
+                            CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: "archivo no abierto en modo lectura".to_string(),
+                            },
+                            linea,
+                            columna,
+                        )
+                    })?;
+                    let mut linea_texto = String::new();
+                    match lector.read_line(&mut linea_texto) {
+                        Ok(0) => Ok(Valor::Texto(String::new())),
+                        Ok(_) => {
+                            if linea_texto.ends_with('\n') {
+                                linea_texto.pop();
+                            }
+                            if linea_texto.ends_with('\r') {
+                                linea_texto.pop();
+                            }
+                            Ok(Valor::Texto(linea_texto))
+                        }
+                        Err(e) => Err(err_builtin(
+                            CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: e.to_string(),
+                            },
+                            linea,
+                            columna,
+                        )),
+                    }
+                }
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "archivo".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "leer_todo" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Archivo(arc) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
+                    }
+                    let ruta = guard.ruta.clone();
+                    let lector = guard.lector.as_mut().ok_or_else(|| {
+                        err_builtin(
+                            CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: "archivo no abierto en modo lectura".to_string(),
+                            },
+                            linea,
+                            columna,
+                        )
+                    })?;
+                    let mut contenido = String::new();
+                    match lector.read_to_string(&mut contenido) {
+                        Ok(_) => Ok(Valor::Texto(contenido)),
+                        Err(e) => Err(err_builtin(
+                            CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: e.to_string(),
+                            },
+                            linea,
+                            columna,
+                        )),
+                    }
+                }
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "archivo".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "escribir" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Archivo(arc), Valor::Texto(t)) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
+                    }
+                    let ruta = guard.ruta.clone();
+                    let escritor = guard.escritor.as_mut().ok_or_else(|| {
+                        err_builtin(
+                            CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: "archivo no abierto en modo escritura".to_string(),
+                            },
+                            linea,
+                            columna,
+                        )
+                    })?;
+                    escritor.write_all(t.as_bytes()).map_err(|e| {
+                        err_builtin(
+                            CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: e.to_string(),
+                            },
+                            linea,
+                            columna,
+                        )
+                    })?;
+                    Ok(Valor::Nulo)
+                }
+                _ => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "archivo, texto".to_string(),
+                        obtenido: args[0].nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "escribir_linea" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Archivo(arc), Valor::Texto(t)) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
+                    }
+                    let ruta = guard.ruta.clone();
+                    let escritor = guard.escritor.as_mut().ok_or_else(|| {
+                        err_builtin(
+                            CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: "archivo no abierto en modo escritura".to_string(),
+                            },
+                            linea,
+                            columna,
+                        )
+                    })?;
+                    writeln!(escritor, "{t}").map_err(|e| {
+                        err_builtin(
+                            CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: e.to_string(),
+                            },
+                            linea,
+                            columna,
+                        )
+                    })?;
+                    Ok(Valor::Nulo)
+                }
+                _ => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "archivo, texto".to_string(),
+                        obtenido: args[0].nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "cerrar" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Archivo(arc) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    guard.cerrado = true;
+                    guard.lector = None;
+                    guard.escritor = None;
+                    Ok(Valor::Nulo)
+                }
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "archivo".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "fin_de_archivo" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Archivo(arc) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
+                    }
+                    let ruta = guard.ruta.clone();
+                    match guard.lector.as_mut() {
+                        Some(lector) => {
+                            let buf = lector.fill_buf().map_err(|e| {
+                                err_builtin(
+                                    CausaError::ErrorDeArchivo {
+                                        ruta: ruta.clone(),
+                                        detalle: e.to_string(),
+                                    },
+                                    linea,
+                                    columna,
+                                )
+                            })?;
+                            Ok(Valor::Logico(buf.is_empty()))
+                        }
+                        None => Ok(Valor::Logico(false)),
+                    }
+                }
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "archivo".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "ahora" => {
+            if !args.is_empty() {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 0,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            Ok(crate::fechas::ahora())
+        }
+        "fecha_actual" => {
+            if !args.is_empty() {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 0,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            Ok(crate::fechas::fecha_actual())
+        }
+        "formatear_fecha" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let ms = match &args[0] {
+                Valor::Entero(v) => *v,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "entero".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let formato = match &args[1] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            Ok(crate::fechas::formatear_fecha(ms, &formato))
+        }
+        _ if nombre.starts_with("http_") || nombre == "https_escuchar" => {
+            evaluar_builtin_http(nombre, args, linea, columna, entorno)
+        }
         "abs" => {
             if args.len() != 1 {
                 return Err(err_builtin(
@@ -9629,148 +9803,7 @@ fn evaluar_builtin(
         }
 
         // ---------------------------------------------------------------- JSON
-        "json_parsear" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: "json_parsear".to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let texto = match &args[0] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let jv: serde_json::Value = serde_json::from_str(&texto).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorJson {
-                        detalle: format!("JSON inválido: {e}"),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            Ok(json_a_valor(jv))
-        }
-
-        "json_intentar_parsear" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: "json_intentar_parsear".to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let texto = match &args[0] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            match serde_json::from_str::<serde_json::Value>(&texto) {
-                Ok(jv) => Ok(json_a_valor(jv)),
-                Err(_) => Ok(Valor::Nulo),
-            }
-        }
-
-        "json_serializar" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: "json_serializar".to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let jv = valor_a_json(&args[0]).map_err(|msg| {
-                err_builtin(
-                    CausaError::ErrorJson {
-                        detalle: format!("valor no serializable en JSON: {msg}"),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            let s = serde_json::to_string(&jv).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorJson {
-                        detalle: format!("no se pudo serializar JSON: {e}"),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            Ok(Valor::Texto(s))
-        }
-
-        "json_obtener" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: "json_obtener".to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let mapa = match &args[0] {
-                Valor::Objeto(m) => m.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "objeto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let clave = match &args[1] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            Ok(mapa.get(&clave).cloned().unwrap_or(Valor::Nulo))
-        }
-
+        _ if nombre.starts_with("json_") => evaluar_builtin_json(nombre, args, linea, columna),
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
             linea,
@@ -9782,7 +9815,7 @@ fn evaluar_builtin(
 // ------------------------------------------------------------------ JSON helpers
 
 /// Convierte un `serde_json::Value` en un `Valor` de BASILISCO.
-fn json_a_valor(v: serde_json::Value) -> Valor {
+pub(crate) fn json_a_valor(v: serde_json::Value) -> Valor {
     match v {
         serde_json::Value::Null => Valor::Nulo,
         serde_json::Value::Bool(b) => Valor::Logico(b),

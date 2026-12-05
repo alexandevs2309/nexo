@@ -4449,64 +4449,12 @@ fn aplicar_unop(op: &MirUnOp, a: &Valor) -> Result<Valor, ErrorVm> {
 
 /// Convierte un `serde_json::Value` en un `Valor` de BASILISCO.
 fn json_a_valor(v: serde_json::Value) -> Valor {
-    match v {
-        serde_json::Value::Null => Valor::Nulo,
-        serde_json::Value::Bool(b) => Valor::Logico(b),
-        serde_json::Value::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                Valor::Entero(i)
-            } else if let Some(f) = n.as_f64() {
-                Valor::Real(f)
-            } else {
-                Valor::Real(f64::INFINITY)
-            }
-        }
-        serde_json::Value::String(s) => Valor::Texto(s),
-        serde_json::Value::Array(arr) => Valor::Lista(arr.into_iter().map(json_a_valor).collect()),
-        serde_json::Value::Object(obj) => {
-            let mapa = obj.into_iter().map(|(k, v)| (k, json_a_valor(v))).collect();
-            Valor::Objeto(mapa)
-        }
-    }
+    crate::evaluador::json_a_valor(v)
 }
 
 /// Convierte un `Valor` en `serde_json::Value`.
 fn valor_a_json(v: &Valor) -> Result<serde_json::Value, String> {
-    match v {
-        Valor::Nulo => Ok(serde_json::Value::Null),
-        Valor::Logico(b) => Ok(serde_json::Value::Bool(*b)),
-        Valor::Entero(n) => Ok(serde_json::Value::Number((*n).into())),
-        Valor::Real(f) => {
-            if f.is_nan() || f.is_infinite() {
-                return Err("real no representable en JSON".to_string());
-            }
-            serde_json::Number::from_f64(*f)
-                .map(serde_json::Value::Number)
-                .ok_or_else(|| "real no representable como número JSON".to_string())
-        }
-        Valor::Decimal(m) => {
-            let f = *m as f64 / 1_000_000_000.0;
-            serde_json::Number::from_f64(f)
-                .map(serde_json::Value::Number)
-                .ok_or_else(|| "decimal no representable como número JSON".to_string())
-        }
-        Valor::Texto(s) => Ok(serde_json::Value::String(s.clone())),
-        Valor::Lista(elems) | Valor::Arreglo(elems) => {
-            let arr: Result<Vec<_>, _> = elems.iter().map(valor_a_json).collect();
-            Ok(serde_json::Value::Array(arr?))
-        }
-        Valor::Objeto(mapa) => {
-            let mut obj = serde_json::Map::new();
-            for (k, v) in mapa {
-                obj.insert(k.clone(), valor_a_json(v)?);
-            }
-            Ok(serde_json::Value::Object(obj))
-        }
-        otro => Err(format!(
-            "el tipo '{}' no es serializable en JSON",
-            otro.nombre_tipo()
-        )),
-    }
+    crate::evaluador::valor_a_json(v)
 }
 
 /// Comparador homogéneo para `ordenar` (tex (texto), o numéricos en orden de conversión implícita).
