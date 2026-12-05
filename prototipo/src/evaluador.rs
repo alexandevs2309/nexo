@@ -8012,6 +8012,152 @@ fn evaluar_builtin_colecciones_mut(
         )),
     }
 }
+
+fn evaluar_builtin_colecciones_util(
+    nombre: &str,
+    args: &[Valor],
+    linea: usize,
+    columna: usize,
+) -> Result<Valor, ErrorEjecucion> {
+    match nombre {
+        "contiene" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Arreglo(v) | Valor::Lista(v) => Ok(Valor::Logico(
+                    v.iter().any(|x| valores_iguales(x, &args[1])),
+                )),
+                Valor::Texto(t) => match &args[1] {
+                    Valor::Texto(sub) => Ok(Valor::Logico(t.contains(sub))),
+                    _ => Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: args[1].nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    )),
+                },
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "arreglo, lista o texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "invertir" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Arreglo(v) => {
+                    let mut n = v.clone();
+                    n.reverse();
+                    Ok(Valor::Arreglo(n))
+                }
+                Valor::Lista(v) => {
+                    let mut n = v.clone();
+                    n.reverse();
+                    Ok(Valor::Lista(n))
+                }
+                Valor::Texto(t) => {
+                    let mut c: Vec<char> = t.chars().collect();
+                    c.reverse();
+                    Ok(Valor::Texto(c.into_iter().collect()))
+                }
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "arreglo, lista o texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "ordenar" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::Arreglo(v) => {
+                    let mut n = v.clone();
+                    if !ordenar_valores(&mut n) {
+                        return Err(err_builtin(
+                            CausaError::AsignacionIncompatible {
+                                esperado: "valores ordenables".to_string(),
+                                obtenido: "valores no ordenables".to_string(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                    Ok(Valor::Arreglo(n))
+                }
+                Valor::Lista(v) => {
+                    let mut n = v.clone();
+                    if !ordenar_valores(&mut n) {
+                        return Err(err_builtin(
+                            CausaError::AsignacionIncompatible {
+                                esperado: "valores ordenables".to_string(),
+                                obtenido: "valores no ordenables".to_string(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                    Ok(Valor::Lista(n))
+                }
+                Valor::Texto(t) => {
+                    let mut c: Vec<char> = t.chars().collect();
+                    c.sort();
+                    Ok(Valor::Texto(c.into_iter().collect()))
+                }
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "arreglo, lista o texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        _ => Err(err_builtin(
+            CausaError::VariableNoDefinida(nombre.to_string()),
+            linea,
+            columna,
+        )),
+    }
+}
 fn evaluar_builtin_http(
     nombre: &str,
     args: &[Valor],
@@ -9883,136 +10029,8 @@ fn evaluar_builtin(
         _ if matches!(nombre, "posicion" | "agregar" | "eliminar") => {
             evaluar_builtin_colecciones_mut(nombre, args, linea, columna)
         }
-        "contiene" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Arreglo(v) | Valor::Lista(v) => Ok(Valor::Logico(
-                    v.iter().any(|x| valores_iguales(x, &args[1])),
-                )),
-                Valor::Texto(t) => match &args[1] {
-                    Valor::Texto(sub) => Ok(Valor::Logico(t.contains(sub))),
-                    _ => Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: args[1].nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    )),
-                },
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo, lista o texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "invertir" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Arreglo(v) => {
-                    let mut n = v.clone();
-                    n.reverse();
-                    Ok(Valor::Arreglo(n))
-                }
-                Valor::Lista(v) => {
-                    let mut n = v.clone();
-                    n.reverse();
-                    Ok(Valor::Lista(n))
-                }
-                Valor::Texto(t) => {
-                    let mut c: Vec<char> = t.chars().collect();
-                    c.reverse();
-                    Ok(Valor::Texto(c.into_iter().collect()))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo, lista o texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "ordenar" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Arreglo(v) => {
-                    let mut n = v.clone();
-                    if !ordenar_valores(&mut n) {
-                        return Err(err_builtin(
-                            CausaError::AsignacionIncompatible {
-                                esperado: "valores ordenables".to_string(),
-                                obtenido: "valores no ordenables".to_string(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    Ok(Valor::Arreglo(n))
-                }
-                Valor::Lista(v) => {
-                    let mut n = v.clone();
-                    if !ordenar_valores(&mut n) {
-                        return Err(err_builtin(
-                            CausaError::AsignacionIncompatible {
-                                esperado: "valores ordenables".to_string(),
-                                obtenido: "valores no ordenables".to_string(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    Ok(Valor::Lista(n))
-                }
-                Valor::Texto(t) => {
-                    let mut c: Vec<char> = t.chars().collect();
-                    c.sort();
-                    Ok(Valor::Texto(c.into_iter().collect()))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo, lista o texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
+        _ if matches!(nombre, "contiene" | "invertir" | "ordenar") => {
+            evaluar_builtin_colecciones_util(nombre, args, linea, columna)
         }
         _ if matches!(
             nombre,

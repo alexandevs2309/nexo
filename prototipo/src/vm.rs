@@ -1465,6 +1465,11 @@ impl MaquinaVirtual {
                 }
             }),
         );
+        self.registrar_stdlib_b();
+        self.registrar_stdlib_c();
+    }
+
+    fn registrar_stdlib_b(&mut self) {
         self.registrar_nativo(
             "http_req_metodo",
             std::sync::Arc::new(|args: &[Valor]| {
@@ -2138,6 +2143,9 @@ impl MaquinaVirtual {
                 }),
             }),
         );
+    }
+
+    fn registrar_stdlib_c(&mut self) {
         self.registrar_nativo(
             "raiz",
             std::sync::Arc::new(|args: &[Valor]| {
