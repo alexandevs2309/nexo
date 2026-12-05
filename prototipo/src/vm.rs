@@ -1885,6 +1885,10 @@ impl MaquinaVirtual {
                 Ok(json_a_valor(jv))
             }),
         );
+        self.registrar_stdlib_b3();
+    }
+
+    fn registrar_stdlib_b3(&mut self) {
         self.registrar_nativo(
             "json_intentar_parsear",
             std::sync::Arc::new(|args: &[Valor]| {
@@ -2662,6 +2666,10 @@ impl MaquinaVirtual {
                 }),
             }),
         );
+        self.registrar_stdlib_e();
+    }
+
+    fn registrar_stdlib_e(&mut self) {
         self.registrar_nativo(
             "fin_de_archivo",
             std::sync::Arc::new(|args: &[Valor]| match args.first() {
