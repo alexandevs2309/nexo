@@ -1711,6 +1711,10 @@ impl MaquinaVirtual {
                 }),
             }),
         );
+        self.registrar_stdlib_b2();
+    }
+
+    fn registrar_stdlib_b2(&mut self) {
         self.registrar_nativo(
             "min",
             std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
@@ -2448,6 +2452,10 @@ impl MaquinaVirtual {
                 }),
             }),
         );
+        self.registrar_stdlib_d();
+    }
+
+    fn registrar_stdlib_d(&mut self) {
         self.registrar_nativo(
             "abrir",
             std::sync::Arc::new(|args: &[Valor]| {
