@@ -2037,6 +2037,10 @@ impl MaquinaVirtual {
                 },
             ),
         );
+        self.registrar_stdlib_b4();
+    }
+
+    fn registrar_stdlib_b4(&mut self) {
         self.registrar_nativo(
             "repetir",
             std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
@@ -2288,6 +2292,10 @@ impl MaquinaVirtual {
                 }
             }),
         );
+        self.registrar_stdlib_c2();
+    }
+
+    fn registrar_stdlib_c2(&mut self) {
         self.registrar_nativo(
             "invertir",
             std::sync::Arc::new(|args: &[Valor]| match args.first() {
