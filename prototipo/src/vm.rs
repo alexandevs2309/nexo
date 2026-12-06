@@ -1746,45 +1746,23 @@ impl MaquinaVirtual {
         }
         self.registrar_nativo(
             "mayusculas",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Texto(s)) => Ok(Valor::Texto(s.to_uppercase())),
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("mayusculas", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
             "minusculas",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Texto(s)) => Ok(Valor::Texto(s.to_lowercase())),
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("minusculas", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
             "es_vacio",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Texto(s)) => Ok(Valor::Logico(s.is_empty())),
-                Some(Valor::Arreglo(e)) | Some(Valor::Lista(e)) => Ok(Valor::Logico(e.is_empty())),
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto, arreglo o lista".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("es_vacio", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
@@ -1958,32 +1936,16 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "termina_con",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Texto(s)), Some(Valor::Texto(suf))) => {
-                    Ok(Valor::Logico(s.ends_with(suf.as_str())))
-                }
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto, texto".to_string(),
-                    obtenido: format!(
-                        "{}, {}",
-                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                    ),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("termina_con", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
             "recortar",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Texto(s)) => Ok(Valor::Texto(s.trim().to_string())),
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("recortar", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
@@ -2242,18 +2204,9 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "empieza_con",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Texto(s)), Some(Valor::Texto(prefijo))) => {
-                    Ok(Valor::Logico(s.starts_with(prefijo.as_str())))
-                }
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto, texto".to_string(),
-                    obtenido: format!(
-                        "{}, {}",
-                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                    ),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("empieza_con", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(

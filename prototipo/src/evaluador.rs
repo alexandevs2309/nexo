@@ -6951,6 +6951,122 @@ pub(crate) fn evaluar_builtin_matematicas(
     }
 }
 
+#[allow(clippy::result_large_err)]
+pub(crate) fn text_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
+    match nombre {
+        "empieza_con" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Texto(t), Valor::Texto(sub)) => {
+                    Ok(Valor::Logico(t.starts_with(sub.as_str())))
+                }
+                (Valor::Texto(_), otro) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+                (otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "termina_con" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Texto(t), Valor::Texto(sub)) => {
+                    Ok(Valor::Logico(t.ends_with(sub.as_str())))
+                }
+                (Valor::Texto(_), otro) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+                (otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "es_vacio" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Texto(t) => Ok(Valor::Logico(t.is_empty())),
+                Valor::Arreglo(e) | Valor::Lista(e) => Ok(Valor::Logico(e.is_empty())),
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto, arreglo o lista".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "mayusculas" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Texto(t) => Ok(Valor::Texto(t.to_uppercase())),
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "minusculas" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Texto(t) => Ok(Valor::Texto(t.to_lowercase())),
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "recortar" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Texto(t) => Ok(Valor::Texto(t.trim().to_string())),
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
 fn evaluar_builtin_texto(
     nombre: &str,
     args: &[Valor],
@@ -6985,40 +7101,9 @@ fn evaluar_builtin_texto(
                 )),
             }
         }
-        "empieza_con" => {
-            binario_texto_logico(args, nombre, linea, columna, |t, sub| t.starts_with(sub))
+        "empieza_con" | "termina_con" | "es_vacio" | "mayusculas" | "minusculas" | "recortar" => {
+            text_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
-        "termina_con" => {
-            binario_texto_logico(args, nombre, linea, columna, |t, sub| t.ends_with(sub))
-        }
-        "es_vacio" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(t) => Ok(Valor::Logico(t.is_empty())),
-                Valor::Arreglo(e) | Valor::Lista(e) => Ok(Valor::Logico(e.is_empty())),
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, arreglo o lista".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "mayusculas" => unario_texto(args, nombre, linea, columna, |t| t.to_uppercase()),
-        "minusculas" => unario_texto(args, nombre, linea, columna, |t| t.to_lowercase()),
-        "recortar" => unario_texto(args, nombre, linea, columna, |t| t.trim().to_string()),
         "repetir" => {
             if args.len() != 2 {
                 return Err(err_builtin(
@@ -10183,75 +10268,6 @@ pub(crate) fn valor_a_json(v: &Valor) -> Result<serde_json::Value, String> {
         )),
     }
 }
-
-fn binario_texto_logico<F>(
-    args: &[Valor],
-    nombre: &str,
-    linea: usize,
-    columna: usize,
-    f: F,
-) -> Result<Valor, ErrorEjecucion>
-where
-    F: Fn(&str, &str) -> bool,
-{
-    if args.len() != 2 {
-        return Err(err_builtin(
-            CausaError::FirmaInvalida {
-                funcion: nombre.to_string(),
-                esperado: 2,
-                obtenido: args.len(),
-            },
-            linea,
-            columna,
-        ));
-    }
-    match (&args[0], &args[1]) {
-        (Valor::Texto(a), Valor::Texto(b)) => Ok(Valor::Logico(f(a, b))),
-        _ => Err(err_builtin(
-            CausaError::AsignacionIncompatible {
-                esperado: "texto, texto".to_string(),
-                obtenido: args[0].nombre_tipo().to_string(),
-            },
-            linea,
-            columna,
-        )),
-    }
-}
-
-fn unario_texto<F>(
-    args: &[Valor],
-    nombre: &str,
-    linea: usize,
-    columna: usize,
-    f: F,
-) -> Result<Valor, ErrorEjecucion>
-where
-    F: Fn(&str) -> String,
-{
-    if args.len() != 1 {
-        return Err(err_builtin(
-            CausaError::FirmaInvalida {
-                funcion: nombre.to_string(),
-                esperado: 1,
-                obtenido: args.len(),
-            },
-            linea,
-            columna,
-        ));
-    }
-    match &args[0] {
-        Valor::Texto(t) => Ok(Valor::Texto(f(t))),
-        otro => Err(err_builtin(
-            CausaError::AsignacionIncompatible {
-                esperado: "texto".to_string(),
-                obtenido: otro.nombre_tipo().to_string(),
-            },
-            linea,
-            columna,
-        )),
-    }
-}
-
 fn resolver_modulo(ruta: &str, base_proyecto: Option<&Path>) -> PathBuf {
     let base = PathBuf::from(ruta);
     if base.is_file() {
