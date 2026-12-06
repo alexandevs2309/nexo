@@ -417,6 +417,15 @@ impl MaquinaVirtual {
                 ErrorVm::AsignacionIncompatible { esperado, obtenido }
             }
             crate::evaluador::CausaError::Aritmetica(m) => ErrorVm::Aritmetico(m),
+            crate::evaluador::CausaError::ConversionTextoInvalida { valor, esperado } => {
+                let esperado: &'static str = match esperado.as_str() {
+                    "entero" => "entero",
+                    "decimal" => "decimal",
+                    "real" => "real",
+                    _ => "número",
+                };
+                ErrorVm::ConversionInvalido { valor, esperado }
+            }
             other => ErrorVm::AsignacionIncompatible {
                 esperado: "valor válido".to_string(),
                 obtenido: other.to_string(),
@@ -2211,62 +2220,23 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "a_entero",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Texto(t)) => match t.trim().parse::<i64>() {
-                    Ok(v) => Ok(Valor::Entero(v)),
-                    Err(_) => Err(ErrorVm::ConversionInvalido {
-                        valor: t.clone(),
-                        esperado: "entero",
-                    }),
-                },
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("a_entero", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
             "a_decimal",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Texto(t)) => match Valor::decimal_desde_lexema(t.trim()) {
-                    Ok(v) => Ok(v),
-                    Err(_) => Err(ErrorVm::ConversionInvalido {
-                        valor: t.clone(),
-                        esperado: "decimal",
-                    }),
-                },
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("a_decimal", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
             "a_real",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Texto(t)) => match t.trim().parse::<f64>() {
-                    Ok(v) => Ok(Valor::Real(v)),
-                    Err(_) => Err(ErrorVm::ConversionInvalido {
-                        valor: t.clone(),
-                        esperado: "real",
-                    }),
-                },
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("a_real", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(

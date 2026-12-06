@@ -7063,6 +7063,69 @@ pub(crate) fn text_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, C
                 }),
             }
         }
+        "a_entero" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Texto(t) => t.trim().parse::<i64>().map(Valor::Entero).map_err(|_| {
+                    CausaError::ConversionTextoInvalida {
+                        valor: t.clone(),
+                        esperado: "entero".to_string(),
+                    }
+                }),
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "a_decimal" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Texto(t) => Valor::decimal_desde_lexema(t.trim()).map_err(|_| {
+                    CausaError::ConversionTextoInvalida {
+                        valor: t.clone(),
+                        esperado: "decimal".to_string(),
+                    }
+                }),
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "a_real" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Texto(t) => t.trim().parse::<f64>().map(Valor::Real).map_err(|_| {
+                    CausaError::ConversionTextoInvalida {
+                        valor: t.clone(),
+                        esperado: "real".to_string(),
+                    }
+                }),
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
         _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
     }
 }
@@ -7290,107 +7353,8 @@ fn evaluar_builtin_texto(
                 )),
             }
         }
-        "a_entero" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(t) => match t.trim().parse::<i64>() {
-                    Ok(v) => Ok(Valor::Entero(v)),
-                    Err(_) => Err(err_builtin(
-                        CausaError::ConversionTextoInvalida {
-                            valor: t.clone(),
-                            esperado: "entero".to_string(),
-                        },
-                        linea,
-                        columna,
-                    )),
-                },
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "a_decimal" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(t) => match Valor::decimal_desde_lexema(t.trim()) {
-                    Ok(v) => Ok(v),
-                    Err(_) => Err(err_builtin(
-                        CausaError::ConversionTextoInvalida {
-                            valor: t.clone(),
-                            esperado: "decimal".to_string(),
-                        },
-                        linea,
-                        columna,
-                    )),
-                },
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "a_real" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(t) => match t.trim().parse::<f64>() {
-                    Ok(v) => Ok(Valor::Real(v)),
-                    Err(_) => Err(err_builtin(
-                        CausaError::ConversionTextoInvalida {
-                            valor: t.clone(),
-                            esperado: "real".to_string(),
-                        },
-                        linea,
-                        columna,
-                    )),
-                },
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
+        "a_entero" | "a_decimal" | "a_real" => {
+            text_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
         "texto" => {
             if args.len() != 1 {
