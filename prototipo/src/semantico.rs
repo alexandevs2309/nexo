@@ -4060,6 +4060,76 @@ impl ContextoSemantico {
         }
         TipoSem::Logico
     }
+
+    fn analizar_expresion_no(&mut self, x: &Expresion) -> TipoSem {
+        let t = self.analizar_expresion(x);
+        if es_param_opaco(&t) {
+            self.error(
+                CausaError::OperacionProhibidaPorOpacidad {
+                    detalle: "uso lógico sobre parámetro de tipo opaco".to_string(),
+                },
+                1,
+                1,
+            );
+        } else if !matches!(t, TipoSem::Desconocido | TipoSem::Logico) {
+            self.error(
+                CausaError::OperandoNoLogico {
+                    operador: "no",
+                    obtenido: t.estatico(),
+                },
+                1,
+                1,
+            );
+        }
+        TipoSem::Logico
+    }
+
+    fn analizar_expresion_y_o(
+        &mut self,
+        a: &Expresion,
+        b: &Expresion,
+        op: &'static str,
+    ) -> TipoSem {
+        let ta = self.analizar_expresion(a);
+        let tb = self.analizar_expresion(b);
+        if es_param_opaco(&ta) {
+            self.error(
+                CausaError::OperacionProhibidaPorOpacidad {
+                    detalle: "uso lógico sobre parámetro de tipo opaco".to_string(),
+                },
+                1,
+                1,
+            );
+        } else if !matches!(ta, TipoSem::Desconocido | TipoSem::Logico) {
+            self.error(
+                CausaError::OperandoNoLogico {
+                    operador: op,
+                    obtenido: ta.estatico(),
+                },
+                1,
+                1,
+            );
+        }
+        if es_param_opaco(&tb) {
+            self.error(
+                CausaError::OperacionProhibidaPorOpacidad {
+                    detalle: "uso lógico sobre parámetro de tipo opaco".to_string(),
+                },
+                1,
+                1,
+            );
+        } else if !matches!(tb, TipoSem::Desconocido | TipoSem::Logico) {
+            self.error(
+                CausaError::OperandoNoLogico {
+                    operador: op,
+                    obtenido: tb.estatico(),
+                },
+                1,
+                1,
+            );
+        }
+        TipoSem::Logico
+    }
     fn analizar_expresion(&mut self, e: &Expresion) -> TipoSem {
         match e {
             Expresion::ConstruccionEstructura {
@@ -4136,73 +4206,14 @@ impl ContextoSemantico {
             | Expresion::MenorIgual(a, b)
             | Expresion::Mayor(a, b)
             | Expresion::MayorIgual(a, b) => self.analizar_expresion_comparacion(a, b),
-            Expresion::No(x) => {
-                let t = self.analizar_expresion(x);
-                if es_param_opaco(&t) {
-                    self.error(
-                        CausaError::OperacionProhibidaPorOpacidad {
-                            detalle: "uso lógico sobre parámetro de tipo opaco".to_string(),
-                        },
-                        1,
-                        1,
-                    );
-                } else if !matches!(t, TipoSem::Desconocido | TipoSem::Logico) {
-                    self.error(
-                        CausaError::OperandoNoLogico {
-                            operador: "no",
-                            obtenido: t.estatico(),
-                        },
-                        1,
-                        1,
-                    );
-                }
-                TipoSem::Logico
-            }
+            Expresion::No(x) => self.analizar_expresion_no(x),
             Expresion::Y(a, b) | Expresion::O(a, b) => {
-                let ta = self.analizar_expresion(a);
-                let tb = self.analizar_expresion(b);
                 let op = if matches!(e, Expresion::Y(_, _)) {
                     "y"
                 } else {
                     "o"
                 };
-                if es_param_opaco(&ta) {
-                    self.error(
-                        CausaError::OperacionProhibidaPorOpacidad {
-                            detalle: "uso lógico sobre parámetro de tipo opaco".to_string(),
-                        },
-                        1,
-                        1,
-                    );
-                } else if !matches!(ta, TipoSem::Desconocido | TipoSem::Logico) {
-                    self.error(
-                        CausaError::OperandoNoLogico {
-                            operador: op,
-                            obtenido: ta.estatico(),
-                        },
-                        1,
-                        1,
-                    );
-                }
-                if es_param_opaco(&tb) {
-                    self.error(
-                        CausaError::OperacionProhibidaPorOpacidad {
-                            detalle: "uso lógico sobre parámetro de tipo opaco".to_string(),
-                        },
-                        1,
-                        1,
-                    );
-                } else if !matches!(tb, TipoSem::Desconocido | TipoSem::Logico) {
-                    self.error(
-                        CausaError::OperandoNoLogico {
-                            operador: op,
-                            obtenido: tb.estatico(),
-                        },
-                        1,
-                        1,
-                    );
-                }
-                TipoSem::Logico
+                self.analizar_expresion_y_o(a, b, op)
             }
             Expresion::Llamada {
                 nombre,
