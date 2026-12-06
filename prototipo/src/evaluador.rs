@@ -6954,6 +6954,24 @@ pub(crate) fn evaluar_builtin_matematicas(
 #[allow(clippy::result_large_err)]
 pub(crate) fn text_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
     match nombre {
+        "longitud" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Texto(t) => Ok(Valor::Entero(t.chars().count() as i64)),
+                Valor::Lista(v) | Valor::Arreglo(v) => Ok(Valor::Entero(v.len() as i64)),
+                Valor::Objeto(m) => Ok(Valor::Entero(m.len() as i64)),
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto, lista, arreglo u objeto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
         "empieza_con" => {
             if args.len() != 2 {
                 return Err(CausaError::FirmaInvalida {
@@ -7137,33 +7155,7 @@ fn evaluar_builtin_texto(
     columna: usize,
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
-        "longitud" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(t) => Ok(Valor::Entero(t.chars().count() as i64)),
-                Valor::Lista(v) => Ok(Valor::Entero(v.len() as i64)),
-                Valor::Arreglo(v) => Ok(Valor::Entero(v.len() as i64)),
-                Valor::Objeto(m) => Ok(Valor::Entero(m.len() as i64)),
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, lista, arreglo u objeto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
+        "longitud" => text_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna)),
         "empieza_con" | "termina_con" | "es_vacio" | "mayusculas" | "minusculas" | "recortar" => {
             text_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }

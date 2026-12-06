@@ -1713,25 +1713,8 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "longitud",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 1 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "longitud".to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    });
-                }
-                let n = match &args[0] {
-                    Valor::Texto(s) => s.chars().count() as i64,
-                    Valor::Arreglo(e) | Valor::Lista(e) => e.len() as i64,
-                    Valor::Objeto(m) => m.len() as i64,
-                    otro => {
-                        return Err(ErrorVm::AsignacionIncompatible {
-                            esperado: "texto, lista, arreglo u objeto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        });
-                    }
-                };
-                Ok(Valor::Entero(n))
+                crate::evaluador::text_builtin_core("longitud", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
