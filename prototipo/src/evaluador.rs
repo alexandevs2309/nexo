@@ -9949,11 +9949,9 @@ fn evaluar_builtin(
         _ if matches!(
             nombre,
             "abrir"
-                | "leer"
-                | "escribir"
-                | "agregar"
                 | "leer_linea"
                 | "leer_todo"
+                | "escribir"
                 | "escribir_linea"
                 | "cerrar"
                 | "fin_de_archivo"
