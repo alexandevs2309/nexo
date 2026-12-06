@@ -7855,24 +7855,19 @@ fn evaluar_builtin_archivos(
     }
 }
 
-fn evaluar_builtin_colecciones_mut(
+#[allow(clippy::result_large_err)]
+pub(crate) fn coleccion_mut_builtin_core(
     nombre: &str,
     args: &[Valor],
-    linea: usize,
-    columna: usize,
-) -> Result<Valor, ErrorEjecucion> {
+) -> Result<Valor, CausaError> {
     match nombre {
         "posicion" => {
             if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
             }
             match (&args[0], &args[1]) {
                 (Valor::Texto(t), Valor::Texto(sub)) => {
@@ -7890,15 +7885,25 @@ fn evaluar_builtin_colecciones_mut(
                         .unwrap_or(-1);
                     Ok(Valor::Entero(idx))
                 }
-                (otro, _) => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, arreglo o lista".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
+                (otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto, arreglo o lista".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
             }
+        }
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
+fn evaluar_builtin_colecciones_mut(
+    nombre: &str,
+    args: &[Valor],
+    linea: usize,
+    columna: usize,
+) -> Result<Valor, ErrorEjecucion> {
+    match nombre {
+        "posicion" => {
+            coleccion_mut_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
         "agregar" => {
             if args.len() != 2 {
@@ -8007,6 +8012,46 @@ fn evaluar_builtin_colecciones_mut(
     }
 }
 
+#[allow(clippy::result_large_err)]
+pub(crate) fn coleccion_util_builtin_core(
+    nombre: &str,
+    args: &[Valor],
+) -> Result<Valor, CausaError> {
+    match nombre {
+        "invertir" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Arreglo(v) => {
+                    let mut n = v.clone();
+                    n.reverse();
+                    Ok(Valor::Arreglo(n))
+                }
+                Valor::Lista(v) => {
+                    let mut n = v.clone();
+                    n.reverse();
+                    Ok(Valor::Lista(n))
+                }
+                Valor::Texto(t) => {
+                    let mut c: Vec<char> = t.chars().collect();
+                    c.reverse();
+                    Ok(Valor::Texto(c.into_iter().collect()))
+                }
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "arreglo, lista o texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
 fn evaluar_builtin_colecciones_util(
     nombre: &str,
     args: &[Valor],
@@ -8052,42 +8097,7 @@ fn evaluar_builtin_colecciones_util(
             }
         }
         "invertir" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Arreglo(v) => {
-                    let mut n = v.clone();
-                    n.reverse();
-                    Ok(Valor::Arreglo(n))
-                }
-                Valor::Lista(v) => {
-                    let mut n = v.clone();
-                    n.reverse();
-                    Ok(Valor::Lista(n))
-                }
-                Valor::Texto(t) => {
-                    let mut c: Vec<char> = t.chars().collect();
-                    c.reverse();
-                    Ok(Valor::Texto(c.into_iter().collect()))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo, lista o texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
+            coleccion_util_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
         "ordenar" => {
             if args.len() != 1 {

@@ -2104,34 +2104,8 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "posicion",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 2 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "posicion".to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    });
-                }
-                match (&args[0], &args[1]) {
-                    (Valor::Texto(t), Valor::Texto(sub)) => {
-                        let idx = t
-                            .find(sub.as_str())
-                            .map(|b| t[..b].chars().count() as i64)
-                            .unwrap_or(-1);
-                        Ok(Valor::Entero(idx))
-                    }
-                    (Valor::Arreglo(xs), v) | (Valor::Lista(xs), v) => {
-                        let idx = xs
-                            .iter()
-                            .position(|x| x == v)
-                            .map(|i| i as i64)
-                            .unwrap_or(-1);
-                        Ok(Valor::Entero(idx))
-                    }
-                    (otro, _) => Err(ErrorVm::AsignacionIncompatible {
-                        esperado: "texto, arreglo o lista".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    }),
-                }
+                crate::evaluador::coleccion_mut_builtin_core("posicion", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_stdlib_c2();
@@ -2140,30 +2114,9 @@ impl MaquinaVirtual {
     fn registrar_stdlib_c2(&mut self) {
         self.registrar_nativo(
             "invertir",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Arreglo(v)) => {
-                    let mut n = v.clone();
-                    n.reverse();
-                    Ok(Valor::Arreglo(n))
-                }
-                Some(Valor::Lista(v)) => {
-                    let mut n = v.clone();
-                    n.reverse();
-                    Ok(Valor::Lista(n))
-                }
-                Some(Valor::Texto(t)) => {
-                    let mut c: Vec<char> = t.chars().collect();
-                    c.reverse();
-                    Ok(Valor::Texto(c.into_iter().collect()))
-                }
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "arreglo, lista o texto".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::coleccion_util_builtin_core("invertir", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
