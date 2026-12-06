@@ -7144,6 +7144,16 @@ pub(crate) fn text_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, C
                 }),
             }
         }
+        "texto" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            Ok(Valor::Texto(args[0].to_string()))
+        }
         _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
     }
 }
@@ -7348,20 +7358,7 @@ fn evaluar_builtin_texto(
         "a_entero" | "a_decimal" | "a_real" => {
             text_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
-        "texto" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            Ok(Valor::Texto(args[0].to_string()))
-        }
+        "texto" => text_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna)),
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
             linea,

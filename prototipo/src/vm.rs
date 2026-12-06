@@ -2178,14 +2178,7 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "texto",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 1 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "texto".to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    });
-                }
-                Ok(Valor::Texto(args[0].to_string()))
+                crate::evaluador::text_builtin_core("texto", args).map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
