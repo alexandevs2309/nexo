@@ -4182,6 +4182,12 @@ impl ContextoSemantico {
         }
         TipoSem::Coleccion(Box::new(comun), elementos.len())
     }
+    fn analizar_expresion_rango(&mut self, inicio: &Expresion, fin: &Expresion) -> TipoSem {
+        self.analizar_expresion(inicio);
+        self.analizar_expresion(fin);
+        TipoSem::Desconocido
+    }
+
     fn analizar_expresion(&mut self, e: &Expresion) -> TipoSem {
         match e {
             Expresion::ConstruccionEstructura {
@@ -5198,11 +5204,7 @@ impl ContextoSemantico {
             Expresion::ArregloLiteral { elementos, .. } => {
                 self.analizar_expresion_arreglo_literal(elementos)
             }
-            Expresion::Rango { inicio, fin, .. } => {
-                self.analizar_expresion(inicio);
-                self.analizar_expresion(fin);
-                TipoSem::Desconocido
-            }
+            Expresion::Rango { inicio, fin, .. } => self.analizar_expresion_rango(inicio, fin),
         }
     }
 
