@@ -3721,6 +3721,217 @@ impl ContextoSemantico {
             _ => false,
         }
     }
+
+    fn analizar_expresion_construccion_estructura(
+        &mut self,
+        nombre: &str,
+        campos: &[(String, Expresion)],
+        linea: usize,
+        columna: usize,
+    ) -> TipoSem {
+        let Some(&id) = self.nominales_por_nombre.get(nombre) else {
+            self.error(
+                CausaError::TipoNominalDesconocido {
+                    nombre: nombre.to_string(),
+                },
+                linea,
+                columna,
+            );
+            for (_, v) in campos {
+                self.analizar_expresion(v);
+            }
+            return TipoSem::Desconocido;
+        };
+        let Some(info) = self.tipos_nominales.get(&id).cloned() else {
+            return TipoSem::Desconocido;
+        };
+        if info.clase != ClaseNominal::Estructura {
+            self.error(
+                CausaError::ConstruccionNominalInvalida {
+                    tipo: nombre.to_string(),
+                    detalle: "el tipo no es una estructura".to_string(),
+                },
+                linea,
+                columna,
+            );
+            return TipoSem::Desconocido;
+        }
+        // Mapear campos proporcionados
+        let mut provistos: HashMap<String, &Expresion> = HashMap::new();
+        for (cn, cv) in campos {
+            if provistos.insert(cn.clone(), cv).is_some() {
+                self.error(
+                    CausaError::CampoStructDuplicado {
+                        campo: cn.clone(),
+                        tipo: nombre.to_string(),
+                    },
+                    linea,
+                    columna,
+                );
+            }
+        }
+        // Validar faltantes y extras
+        for c in &info.campos {
+            if !provistos.contains_key(&c.nombre) {
+                self.error(
+                    CausaError::CampoStructFaltante {
+                        campo: c.nombre.to_string(),
+                        tipo: nombre.to_string(),
+                    },
+                    linea,
+                    columna,
+                );
+            }
+        }
+        for cn in provistos.keys() {
+            if !info.campos.iter().any(|c| &c.nombre == cn) {
+                self.error(
+                    CausaError::CampoStructSobrante {
+                        campo: cn.clone(),
+                        tipo: nombre.to_string(),
+                    },
+                    linea,
+                    columna,
+                );
+            }
+        }
+        // Evaluar en orden de declaración (R3)
+        let mismo_modulo = info.modulo.as_deref()
+            == self
+                .archivo_actual
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .as_deref()
+                .or(self.archivo.as_deref());
+        for c in &info.campos {
+            if let Some(expr) = provistos.get(&c.nombre) {
+                if !c.publico && !mismo_modulo {
+                    self.error(
+                        CausaError::MiembroNoVisible {
+                            miembro: c.nombre.to_string(),
+                            tipo: nombre.to_string(),
+                        },
+                        linea,
+                        columna,
+                    );
+                }
+                let t_val = self.analizar_expresion(expr);
+                if !compatible(&c.tipo, &t_val)
+                    && !matches!(c.tipo, TipoSem::Desconocido)
+                    && !matches!(t_val, TipoSem::Desconocido)
+                {
+                    self.error(
+                        CausaError::TipoCampoIncompatible {
+                            campo: c.nombre.to_string(),
+                            tipo: nombre.to_string(),
+                            esperado: c.tipo.nombre(),
+                            obtenido: t_val.nombre(),
+                        },
+                        linea,
+                        columna,
+                    );
+                }
+            }
+        }
+        TipoSem::Nominal(id)
+    }
+
+    fn analizar_expresion_construccion_variante(
+        &mut self,
+        tipo: &str,
+        variante: &str,
+        argumentos: &[Expresion],
+        linea: usize,
+        columna: usize,
+    ) -> TipoSem {
+        let Some(info) = self.buscar_nominal(tipo).cloned() else {
+            self.error(
+                CausaError::TipoNominalDesconocido {
+                    nombre: tipo.to_string(),
+                },
+                linea,
+                columna,
+            );
+            for a in argumentos {
+                self.analizar_expresion(a);
+            }
+            return TipoSem::Desconocido;
+        };
+        if info.clase != ClaseNominal::Enumeracion {
+            self.error(
+                CausaError::ConstruccionVarianteInvalida {
+                    tipo: tipo.to_string(),
+                    detalle: "el tipo no es una enumeración".to_string(),
+                },
+                linea,
+                columna,
+            );
+            for a in argumentos {
+                self.analizar_expresion(a);
+            }
+            return TipoSem::Desconocido;
+        }
+        let Some(vinfo) = info
+            .variantes
+            .iter()
+            .find(|v| v.nombre == variante)
+            .cloned()
+        else {
+            self.error(
+                CausaError::VarianteEnumDesconocida {
+                    variante: variante.to_string(),
+                    tipo: tipo.to_string(),
+                },
+                linea,
+                columna,
+            );
+            for a in argumentos {
+                self.analizar_expresion(a);
+            }
+            return TipoSem::Desconocido;
+        };
+        let mut arg_types = Vec::new();
+        for a in argumentos {
+            arg_types.push(self.analizar_expresion(a));
+        }
+        if vinfo.payload.len() != arg_types.len() {
+            self.error(
+                CausaError::PayloadVarianteIncompatible {
+                    variante: variante.to_string(),
+                    tipo: tipo.to_string(),
+                    detalle: format!(
+                        "se esperaban {} argumento(s), se recibieron {}",
+                        vinfo.payload.len(),
+                        arg_types.len()
+                    ),
+                },
+                linea,
+                columna,
+            );
+        } else {
+            for (i, (pt, at)) in vinfo.payload.iter().zip(arg_types.iter()).enumerate() {
+                if !compatible(pt, at)
+                    && !matches!(pt, TipoSem::Desconocido)
+                    && !matches!(at, TipoSem::Desconocido)
+                {
+                    self.error(
+                        CausaError::PayloadVarianteIncompatible {
+                            variante: variante.to_string(),
+                            tipo: tipo.to_string(),
+                            detalle: format!(
+                                "campo payload {i}: esperado {}, recibido {}",
+                                pt.nombre(),
+                                at.nombre()
+                            ),
+                        },
+                        linea,
+                        columna,
+                    );
+                }
+            }
+        }
+        TipoSem::Nominal(info.id)
+    }
     fn analizar_expresion(&mut self, e: &Expresion) -> TipoSem {
         match e {
             Expresion::ConstruccionEstructura {
@@ -3728,113 +3939,7 @@ impl ContextoSemantico {
                 campos,
                 linea,
                 columna,
-            } => {
-                let Some(&id) = self.nominales_por_nombre.get(nombre) else {
-                    self.error(
-                        CausaError::TipoNominalDesconocido {
-                            nombre: nombre.clone(),
-                        },
-                        *linea,
-                        *columna,
-                    );
-                    for (_, v) in campos {
-                        self.analizar_expresion(v);
-                    }
-                    return TipoSem::Desconocido;
-                };
-                let Some(info) = self.tipos_nominales.get(&id).cloned() else {
-                    return TipoSem::Desconocido;
-                };
-                if info.clase != ClaseNominal::Estructura {
-                    self.error(
-                        CausaError::ConstruccionNominalInvalida {
-                            tipo: nombre.clone(),
-                            detalle: "el tipo no es una estructura".to_string(),
-                        },
-                        *linea,
-                        *columna,
-                    );
-                    return TipoSem::Desconocido;
-                }
-                // Mapear campos proporcionados
-                let mut provistos: HashMap<String, &Expresion> = HashMap::new();
-                for (cn, cv) in campos {
-                    if provistos.insert(cn.clone(), cv).is_some() {
-                        self.error(
-                            CausaError::CampoStructDuplicado {
-                                campo: cn.clone(),
-                                tipo: nombre.clone(),
-                            },
-                            *linea,
-                            *columna,
-                        );
-                    }
-                }
-                // Validar faltantes y extras
-                for c in &info.campos {
-                    if !provistos.contains_key(&c.nombre) {
-                        self.error(
-                            CausaError::CampoStructFaltante {
-                                campo: c.nombre.clone(),
-                                tipo: nombre.clone(),
-                            },
-                            *linea,
-                            *columna,
-                        );
-                    }
-                }
-                for cn in provistos.keys() {
-                    if !info.campos.iter().any(|c| &c.nombre == cn) {
-                        self.error(
-                            CausaError::CampoStructSobrante {
-                                campo: cn.clone(),
-                                tipo: nombre.clone(),
-                            },
-                            *linea,
-                            *columna,
-                        );
-                    }
-                }
-                // Evaluar en orden de declaración (R3)
-                let mismo_modulo = info.modulo.as_deref()
-                    == self
-                        .archivo_actual
-                        .as_ref()
-                        .map(|p| p.display().to_string())
-                        .as_deref()
-                        .or(self.archivo.as_deref());
-                for c in &info.campos {
-                    if let Some(expr) = provistos.get(&c.nombre) {
-                        if !c.publico && !mismo_modulo {
-                            self.error(
-                                CausaError::MiembroNoVisible {
-                                    miembro: c.nombre.clone(),
-                                    tipo: nombre.clone(),
-                                },
-                                *linea,
-                                *columna,
-                            );
-                        }
-                        let t_val = self.analizar_expresion(expr);
-                        if !compatible(&c.tipo, &t_val)
-                            && !matches!(c.tipo, TipoSem::Desconocido)
-                            && !matches!(t_val, TipoSem::Desconocido)
-                        {
-                            self.error(
-                                CausaError::TipoCampoIncompatible {
-                                    campo: c.nombre.clone(),
-                                    tipo: nombre.clone(),
-                                    esperado: c.tipo.nombre(),
-                                    obtenido: t_val.nombre(),
-                                },
-                                *linea,
-                                *columna,
-                            );
-                        }
-                    }
-                }
-                TipoSem::Nominal(id)
-            }
+            } => self.analizar_expresion_construccion_estructura(nombre, campos, *linea, *columna),
             Expresion::Coincidir {
                 scrutinee,
                 brazos,
@@ -3847,95 +3952,9 @@ impl ContextoSemantico {
                 argumentos,
                 linea,
                 columna,
-            } => {
-                let Some(info) = self.buscar_nominal(tipo).cloned() else {
-                    self.error(
-                        CausaError::TipoNominalDesconocido {
-                            nombre: tipo.clone(),
-                        },
-                        *linea,
-                        *columna,
-                    );
-                    for a in argumentos {
-                        self.analizar_expresion(a);
-                    }
-                    return TipoSem::Desconocido;
-                };
-                if info.clase != ClaseNominal::Enumeracion {
-                    self.error(
-                        CausaError::ConstruccionVarianteInvalida {
-                            tipo: tipo.clone(),
-                            detalle: "el tipo no es una enumeración".to_string(),
-                        },
-                        *linea,
-                        *columna,
-                    );
-                    for a in argumentos {
-                        self.analizar_expresion(a);
-                    }
-                    return TipoSem::Desconocido;
-                }
-                let Some(vinfo) = info
-                    .variantes
-                    .iter()
-                    .find(|v| &v.nombre == variante)
-                    .cloned()
-                else {
-                    self.error(
-                        CausaError::VarianteEnumDesconocida {
-                            variante: variante.clone(),
-                            tipo: tipo.clone(),
-                        },
-                        *linea,
-                        *columna,
-                    );
-                    for a in argumentos {
-                        self.analizar_expresion(a);
-                    }
-                    return TipoSem::Desconocido;
-                };
-                let mut arg_types = Vec::new();
-                for a in argumentos {
-                    arg_types.push(self.analizar_expresion(a));
-                }
-                if vinfo.payload.len() != arg_types.len() {
-                    self.error(
-                        CausaError::PayloadVarianteIncompatible {
-                            variante: variante.clone(),
-                            tipo: tipo.clone(),
-                            detalle: format!(
-                                "se esperaban {} argumento(s), se recibieron {}",
-                                vinfo.payload.len(),
-                                arg_types.len()
-                            ),
-                        },
-                        *linea,
-                        *columna,
-                    );
-                } else {
-                    for (i, (pt, at)) in vinfo.payload.iter().zip(arg_types.iter()).enumerate() {
-                        if !compatible(pt, at)
-                            && !matches!(pt, TipoSem::Desconocido)
-                            && !matches!(at, TipoSem::Desconocido)
-                        {
-                            self.error(
-                                CausaError::PayloadVarianteIncompatible {
-                                    variante: variante.clone(),
-                                    tipo: tipo.clone(),
-                                    detalle: format!(
-                                        "campo payload {i}: esperado {}, recibido {}",
-                                        pt.nombre(),
-                                        at.nombre()
-                                    ),
-                                },
-                                *linea,
-                                *columna,
-                            );
-                        }
-                    }
-                }
-                TipoSem::Nominal(info.id)
-            }
+            } => self.analizar_expresion_construccion_variante(
+                tipo, variante, argumentos, *linea, *columna,
+            ),
             Expresion::Literal { valor, .. } => valor_a_sem(valor),
             Expresion::Variable {
                 nombre,
