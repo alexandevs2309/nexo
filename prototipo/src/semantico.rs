@@ -3932,6 +3932,73 @@ impl ContextoSemantico {
         }
         TipoSem::Nominal(info.id)
     }
+
+    fn analizar_expresion_suma(&mut self, a: &Expresion, b: &Expresion) -> TipoSem {
+        let ta = self.analizar_expresion(a);
+        let tb = self.analizar_expresion(b);
+        if matches!(ta, TipoSem::Desconocido) || matches!(tb, TipoSem::Desconocido) {
+            return TipoSem::Desconocido;
+        }
+        if es_param_opaco(&ta) || es_param_opaco(&tb) {
+            self.error(
+                CausaError::OperacionProhibidaPorOpacidad {
+                    detalle: "aritmética/suma sobre parámetro de tipo opaco".to_string(),
+                },
+                1,
+                1,
+            );
+            return TipoSem::Desconocido;
+        }
+        if ta == TipoSem::Texto && tb == TipoSem::Texto {
+            return TipoSem::Texto;
+        }
+        match tipo_numerico_resultado(&ta, &tb) {
+            Some(t) => t,
+            None => {
+                self.error(
+                    CausaError::TiposIncompatibles {
+                        izquierdo: ta.estatico(),
+                        derecho: tb.estatico(),
+                    },
+                    1,
+                    1,
+                );
+                TipoSem::Desconocido
+            }
+        }
+    }
+
+    fn analizar_expresion_aritmetica(&mut self, a: &Expresion, b: &Expresion) -> TipoSem {
+        let ta = self.analizar_expresion(a);
+        let tb = self.analizar_expresion(b);
+        if matches!(ta, TipoSem::Desconocido) || matches!(tb, TipoSem::Desconocido) {
+            return TipoSem::Desconocido;
+        }
+        if es_param_opaco(&ta) || es_param_opaco(&tb) {
+            self.error(
+                CausaError::OperacionProhibidaPorOpacidad {
+                    detalle: "aritmética sobre parámetro de tipo opaco".to_string(),
+                },
+                1,
+                1,
+            );
+            return TipoSem::Desconocido;
+        }
+        match tipo_numerico_resultado(&ta, &tb) {
+            Some(t) => t,
+            None => {
+                self.error(
+                    CausaError::TiposIncompatibles {
+                        izquierdo: ta.estatico(),
+                        derecho: tb.estatico(),
+                    },
+                    1,
+                    1,
+                );
+                TipoSem::Desconocido
+            }
+        }
+    }
     fn analizar_expresion(&mut self, e: &Expresion) -> TipoSem {
         match e {
             Expresion::ConstruccionEstructura {
@@ -3996,74 +4063,11 @@ impl ContextoSemantico {
                     TipoSem::Desconocido
                 }
             }
-            Expresion::Suma(a, b) => {
-                let ta = self.analizar_expresion(a);
-                let tb = self.analizar_expresion(b);
-                if matches!(ta, TipoSem::Desconocido) || matches!(tb, TipoSem::Desconocido) {
-                    return TipoSem::Desconocido;
-                }
-                if es_param_opaco(&ta) || es_param_opaco(&tb) {
-                    self.error(
-                        CausaError::OperacionProhibidaPorOpacidad {
-                            detalle: "aritmética/suma sobre parámetro de tipo opaco".to_string(),
-                        },
-                        1,
-                        1,
-                    );
-                    return TipoSem::Desconocido;
-                }
-                if ta == TipoSem::Texto && tb == TipoSem::Texto {
-                    return TipoSem::Texto;
-                }
-                match tipo_numerico_resultado(&ta, &tb) {
-                    Some(t) => t,
-                    None => {
-                        self.error(
-                            CausaError::TiposIncompatibles {
-                                izquierdo: ta.estatico(),
-                                derecho: tb.estatico(),
-                            },
-                            1,
-                            1,
-                        );
-                        TipoSem::Desconocido
-                    }
-                }
-            }
+            Expresion::Suma(a, b) => self.analizar_expresion_suma(a, b),
             Expresion::Resta(a, b)
             | Expresion::Multiplicacion(a, b)
             | Expresion::Division(a, b)
-            | Expresion::Modulo(a, b) => {
-                let ta = self.analizar_expresion(a);
-                let tb = self.analizar_expresion(b);
-                if matches!(ta, TipoSem::Desconocido) || matches!(tb, TipoSem::Desconocido) {
-                    return TipoSem::Desconocido;
-                }
-                if es_param_opaco(&ta) || es_param_opaco(&tb) {
-                    self.error(
-                        CausaError::OperacionProhibidaPorOpacidad {
-                            detalle: "aritmética sobre parámetro de tipo opaco".to_string(),
-                        },
-                        1,
-                        1,
-                    );
-                    return TipoSem::Desconocido;
-                }
-                match tipo_numerico_resultado(&ta, &tb) {
-                    Some(t) => t,
-                    None => {
-                        self.error(
-                            CausaError::TiposIncompatibles {
-                                izquierdo: ta.estatico(),
-                                derecho: tb.estatico(),
-                            },
-                            1,
-                            1,
-                        );
-                        TipoSem::Desconocido
-                    }
-                }
-            }
+            | Expresion::Modulo(a, b) => self.analizar_expresion_aritmetica(a, b),
             Expresion::IgualIgual(a, b) | Expresion::Distinto(a, b) => {
                 let ta = self.analizar_expresion(a);
                 let tb = self.analizar_expresion(b);
