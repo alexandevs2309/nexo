@@ -1600,6 +1600,10 @@ impl MaquinaVirtual {
                 }
             }),
         );
+        self.registrar_stdlib_b1b();
+    }
+
+    fn registrar_stdlib_b1b(&mut self) {
         self.registrar_nativo(
             "http_req_query",
             std::sync::Arc::new(|args: &[Valor]| {
@@ -2555,6 +2559,10 @@ impl MaquinaVirtual {
                 Ok(Valor::Texto(linea_texto))
             }),
         );
+        self.registrar_stdlib_d2();
+    }
+
+    fn registrar_stdlib_d2(&mut self) {
         self.registrar_nativo(
             "leer_todo",
             std::sync::Arc::new(|args: &[Valor]| {
