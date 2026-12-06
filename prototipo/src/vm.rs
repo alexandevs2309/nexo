@@ -426,6 +426,10 @@ impl MaquinaVirtual {
                 };
                 ErrorVm::ConversionInvalido { valor, esperado }
             }
+            crate::evaluador::CausaError::SeparadorVacio => ErrorVm::SeparadorVacio,
+            crate::evaluador::CausaError::IndiceTextoFueraDeRango { indice, longitud } => {
+                ErrorVm::IndiceTextoFueraDeRango { indice, longitud }
+            }
             other => ErrorVm::AsignacionIncompatible {
                 esperado: "valor válido".to_string(),
                 obtenido: other.to_string(),
@@ -1942,64 +1946,17 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "reemplazar",
-            std::sync::Arc::new(
-                |args: &[Valor]| match (args.first(), args.get(1), args.get(2)) {
-                    (Some(Valor::Texto(s)), Some(Valor::Texto(from)), Some(Valor::Texto(to))) => {
-                        Ok(Valor::Texto(s.replace(from, to)))
-                    }
-                    _ => Err(ErrorVm::AsignacionIncompatible {
-                        esperado: "texto, texto, texto".to_string(),
-                        obtenido: format!(
-                            "{}, {}, {}",
-                            args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                            args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                            args.get(2).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                        ),
-                    }),
-                },
-            ),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("reemplazar", args)
+                    .map_err(Self::vm_err_desde_causa)
+            }),
         );
         self.registrar_nativo(
             "subcadena",
-            std::sync::Arc::new(
-                |args: &[Valor]| match (args.first(), args.get(1), args.get(2)) {
-                    (
-                        Some(Valor::Texto(s)),
-                        Some(Valor::Entero(inicio)),
-                        Some(Valor::Entero(fin)),
-                    ) => {
-                        let chars: Vec<char> = s.chars().collect();
-                        let (i, f) = (*inicio, *fin);
-                        if i < 0 || f < 0 || i > f || f as usize > chars.len() {
-                            let indice = if i < 0 {
-                                i
-                            } else if f < 0 {
-                                f
-                            } else if i > f {
-                                i
-                            } else {
-                                f
-                            };
-                            return Err(ErrorVm::IndiceTextoFueraDeRango {
-                                indice,
-                                longitud: chars.len(),
-                            });
-                        }
-                        Ok(Valor::Texto(
-                            chars[i as usize..f as usize].iter().collect::<String>(),
-                        ))
-                    }
-                    _ => Err(ErrorVm::AsignacionIncompatible {
-                        esperado: "texto, entero, entero".to_string(),
-                        obtenido: format!(
-                            "{}, {}, {}",
-                            args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                            args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                            args.get(2).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                        ),
-                    }),
-                },
-            ),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("subcadena", args)
+                    .map_err(Self::vm_err_desde_causa)
+            }),
         );
         self.registrar_stdlib_b4();
     }
@@ -2007,73 +1964,22 @@ impl MaquinaVirtual {
     fn registrar_stdlib_b4(&mut self) {
         self.registrar_nativo(
             "repetir",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Texto(s)), Some(Valor::Entero(n))) => {
-                    if *n < 0 {
-                        return Err(ErrorVm::AsignacionIncompatible {
-                            esperado: "entero no negativo".to_string(),
-                            obtenido: "entero negativo".to_string(),
-                        });
-                    }
-                    Ok(Valor::Texto(s.repeat(*n as usize)))
-                }
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto, entero".to_string(),
-                    obtenido: format!(
-                        "{}, {}",
-                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                    ),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("repetir", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
             "dividir",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Texto(s)), Some(Valor::Texto(sep))) => {
-                    if sep.is_empty() {
-                        return Err(ErrorVm::SeparadorVacio);
-                    }
-                    let partes: Vec<Valor> =
-                        s.split(sep).map(|p| Valor::Texto(p.to_string())).collect();
-                    Ok(Valor::Lista(partes))
-                }
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto, texto".to_string(),
-                    obtenido: format!(
-                        "{}, {}",
-                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                    ),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("dividir", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
             "unir",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Lista(items)), Some(Valor::Texto(sep))) => {
-                    let mut partes = Vec::with_capacity(items.len());
-                    for item in items {
-                        match item {
-                            Valor::Texto(s) => partes.push(s.clone()),
-                            otro => {
-                                return Err(ErrorVm::AsignacionIncompatible {
-                                    esperado: "texto".to_string(),
-                                    obtenido: otro.nombre_tipo().to_string(),
-                                });
-                            }
-                        }
-                    }
-                    Ok(Valor::Texto(partes.join(sep)))
-                }
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "lista<texto>, texto".to_string(),
-                    obtenido: format!(
-                        "{}, {}",
-                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                    ),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::text_builtin_core("unir", args).map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(

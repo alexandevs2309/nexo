@@ -7144,6 +7144,170 @@ pub(crate) fn text_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, C
                 }),
             }
         }
+        "repetir" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Texto(s), Valor::Entero(n)) => {
+                    if *n < 0 {
+                        return Err(CausaError::AsignacionIncompatible {
+                            esperado: "entero no negativo".to_string(),
+                            obtenido: "entero negativo".to_string(),
+                        });
+                    }
+                    Ok(Valor::Texto(s.repeat(*n as usize)))
+                }
+                (Valor::Texto(_), otro) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "entero".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+                (otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "reemplazar" => {
+            if args.len() != 3 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 3,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1], &args[2]) {
+                (Valor::Texto(t), Valor::Texto(buscar), Valor::Texto(nuevo)) => {
+                    Ok(Valor::Texto(t.replace(buscar, nuevo)))
+                }
+                (Valor::Texto(_), Valor::Texto(_), otro) => {
+                    Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    })
+                }
+                (Valor::Texto(_), otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+                (otro, _, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "subcadena" => {
+            if args.len() != 3 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 3,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1], &args[2]) {
+                (Valor::Texto(t), Valor::Entero(inicio), Valor::Entero(fin)) => {
+                    let chars: Vec<char> = t.chars().collect();
+                    let (i, f) = (*inicio, *fin);
+                    if i < 0 || f < 0 || i > f || f as usize > chars.len() {
+                        let indice = if i < 0 {
+                            i
+                        } else if f < 0 {
+                            f
+                        } else if i > f {
+                            i
+                        } else {
+                            f
+                        };
+                        return Err(CausaError::IndiceTextoFueraDeRango {
+                            indice,
+                            longitud: chars.len(),
+                        });
+                    }
+                    Ok(Valor::Texto(
+                        chars[i as usize..f as usize].iter().collect::<String>(),
+                    ))
+                }
+                (Valor::Texto(_), Valor::Entero(_), otro) => {
+                    Err(CausaError::AsignacionIncompatible {
+                        esperado: "entero".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    })
+                }
+                (Valor::Texto(_), otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "entero".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+                (otro, _, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "dividir" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Texto(t), Valor::Texto(sep)) => {
+                    if sep.is_empty() {
+                        return Err(CausaError::SeparadorVacio);
+                    }
+                    let partes: Vec<Valor> =
+                        t.split(sep).map(|p| Valor::Texto(p.to_string())).collect();
+                    Ok(Valor::Lista(partes))
+                }
+                (Valor::Texto(_), otro) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+                (otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "unir" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Lista(items), Valor::Texto(sep)) => {
+                    let mut partes = Vec::with_capacity(items.len());
+                    for item in items {
+                        match item {
+                            Valor::Texto(s) => partes.push(s.clone()),
+                            otro => {
+                                return Err(CausaError::ConversionTextoInvalida {
+                                    valor: otro.to_string(),
+                                    esperado: "texto".to_string(),
+                                });
+                            }
+                        }
+                    }
+                    Ok(Valor::Texto(partes.join(sep)))
+                }
+                (Valor::Lista(_), otro) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+                (otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "lista<texto>".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
         "texto" => {
             if args.len() != 1 {
                 return Err(CausaError::FirmaInvalida {
@@ -7169,196 +7333,10 @@ fn evaluar_builtin_texto(
         "empieza_con" | "termina_con" | "es_vacio" | "mayusculas" | "minusculas" | "recortar" => {
             text_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
-        "repetir" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Texto(s), Valor::Entero(n)) => {
-                    if *n < 0 {
-                        return Err(err_builtin(
-                            CausaError::AsignacionIncompatible {
-                                esperado: "entero no negativo".to_string(),
-                                obtenido: "entero negativo".to_string(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    Ok(Valor::Texto(s.repeat(*n as usize)))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, entero".to_string(),
-                        obtenido: format!(
-                            "{}, {}",
-                            args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                            args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                        ),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "reemplazar" => {
-            if args.len() != 3 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 3,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1], &args[2]) {
-                (Valor::Texto(t), Valor::Texto(buscar), Valor::Texto(nuevo)) => {
-                    Ok(Valor::Texto(t.replace(buscar, nuevo)))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "subcadena" => {
-            if args.len() != 3 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 3,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1], &args[2]) {
-                (Valor::Texto(t), Valor::Entero(inicio), Valor::Entero(fin)) => {
-                    let chars: Vec<char> = t.chars().collect();
-                    if *inicio < 0 || *fin < 0 || *inicio > *fin || *fin as usize > chars.len() {
-                        let indice = if *inicio < 0 {
-                            *inicio
-                        } else if *fin < 0 {
-                            *fin
-                        } else if *inicio > *fin {
-                            *inicio
-                        } else {
-                            *fin
-                        };
-                        return Err(err_builtin(
-                            CausaError::IndiceTextoFueraDeRango {
-                                indice,
-                                longitud: chars.len(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    let s: String = chars[*inicio as usize..*fin as usize].iter().collect();
-                    Ok(Valor::Texto(s))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, entero, entero".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "dividir" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Texto(t), Valor::Texto(sep)) => {
-                    if sep.is_empty() {
-                        return Err(err_builtin(CausaError::SeparadorVacio, linea, columna));
-                    }
-                    let partes: Vec<Valor> =
-                        t.split(sep).map(|p| Valor::Texto(p.to_string())).collect();
-                    Ok(Valor::Lista(partes))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "unir" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Lista(items), Valor::Texto(sep)) => {
-                    let mut partes = Vec::new();
-                    for item in items {
-                        match item {
-                            Valor::Texto(s) => partes.push(s.clone()),
-                            otro => {
-                                return Err(err_builtin(
-                                    CausaError::ConversionTextoInvalida {
-                                        valor: otro.to_string(),
-                                        esperado: "texto".to_string(),
-                                    },
-                                    linea,
-                                    columna,
-                                ));
-                            }
-                        }
-                    }
-                    Ok(Valor::Texto(partes.join(sep)))
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "lista<texto>, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "a_entero" | "a_decimal" | "a_real" => {
+        "repetir" | "reemplazar" | "subcadena" | "dividir" | "unir" | "a_entero" | "a_decimal"
+        | "a_real" | "texto" => {
             text_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
-        "texto" => text_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna)),
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
             linea,
