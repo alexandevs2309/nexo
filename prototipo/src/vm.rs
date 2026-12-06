@@ -404,6 +404,12 @@ impl MaquinaVirtual {
 
     /// Registra la biblioteca estándar mínima (mostrar, mostrar_sin_salto, longitud, etc.).
     pub fn registrar_stdlib(&mut self) {
+        self.registrar_stdlib_a();
+        self.registrar_stdlib_b();
+        self.registrar_stdlib_c();
+    }
+
+    fn registrar_stdlib_a(&mut self) {
         // Intrínseco interno: valida operando lógico para cortocircuito Y/O (paridad TW).
         self.registrar_nativo(
             "__bsk_assert_logico",
@@ -934,6 +940,10 @@ impl MaquinaVirtual {
                 )))
             }),
         );
+        self.registrar_stdlib_a2();
+    }
+
+    fn registrar_stdlib_a2(&mut self) {
         self.registrar_nativo(
             "http_responder",
             std::sync::Arc::new(|args: &[Valor]| {
@@ -1465,8 +1475,6 @@ impl MaquinaVirtual {
                 }
             }),
         );
-        self.registrar_stdlib_b();
-        self.registrar_stdlib_c();
     }
 
     fn registrar_stdlib_b(&mut self) {

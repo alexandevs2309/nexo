@@ -4130,6 +4130,58 @@ impl ContextoSemantico {
         }
         TipoSem::Logico
     }
+
+    fn analizar_expresion_indice(&mut self, objeto: &Expresion, indice: &Expresion) -> TipoSem {
+        let to = self.analizar_expresion(objeto);
+        let ti = self.analizar_expresion(indice);
+        if !matches!(ti, TipoSem::Desconocido | TipoSem::Entero) {
+            self.error(
+                CausaError::TiposIncompatibles {
+                    izquierdo: "entero",
+                    derecho: ti.estatico(),
+                },
+                1,
+                1,
+            );
+        }
+        if es_param_opaco(&to) {
+            self.error(
+                CausaError::OperacionProhibidaPorOpacidad {
+                    detalle: "indexación directa sobre parámetro de tipo opaco".to_string(),
+                },
+                1,
+                1,
+            );
+            return TipoSem::Desconocido;
+        }
+        tipo_elemento_coleccion(&to)
+    }
+
+    fn analizar_expresion_arreglo_literal(&mut self, elementos: &[Expresion]) -> TipoSem {
+        if elementos.is_empty() {
+            return TipoSem::Desconocido;
+        }
+        let mut tipos = Vec::new();
+        for e in elementos {
+            tipos.push(self.analizar_expresion(e));
+        }
+        // B.2: inferencia local de elemento de colección. Si algún elemento
+        // carece de tipo conocido no hay evidencia suficiente; si los tipos
+        // son heterogéneos sin tipo común demostrable se mantiene Desconocido.
+        if tipos.iter().any(|t| matches!(t, TipoSem::Desconocido)) {
+            return TipoSem::Coleccion(Box::new(TipoSem::Desconocido), elementos.len());
+        }
+        let mut comun = tipos[0].clone();
+        for t in &tipos[1..] {
+            let siguiente = tipo_comun(&comun, t);
+            if matches!(siguiente, TipoSem::Desconocido) {
+                comun = TipoSem::Desconocido;
+                break;
+            }
+            comun = siguiente;
+        }
+        TipoSem::Coleccion(Box::new(comun), elementos.len())
+    }
     fn analizar_expresion(&mut self, e: &Expresion) -> TipoSem {
         match e {
             Expresion::ConstruccionEstructura {
@@ -4786,29 +4838,7 @@ impl ContextoSemantico {
                 }
             }
             Expresion::Indice { objeto, indice, .. } => {
-                let to = self.analizar_expresion(objeto);
-                let ti = self.analizar_expresion(indice);
-                if !matches!(ti, TipoSem::Desconocido | TipoSem::Entero) {
-                    self.error(
-                        CausaError::TiposIncompatibles {
-                            izquierdo: "entero",
-                            derecho: ti.estatico(),
-                        },
-                        1,
-                        1,
-                    );
-                }
-                if es_param_opaco(&to) {
-                    self.error(
-                        CausaError::OperacionProhibidaPorOpacidad {
-                            detalle: "indexación directa sobre parámetro de tipo opaco".to_string(),
-                        },
-                        1,
-                        1,
-                    );
-                    return TipoSem::Desconocido;
-                }
-                tipo_elemento_coleccion(&to)
+                self.analizar_expresion_indice(objeto, indice)
             }
             Expresion::Acceso {
                 objeto,
@@ -5166,29 +5196,7 @@ impl ContextoSemantico {
                 }
             }
             Expresion::ArregloLiteral { elementos, .. } => {
-                if elementos.is_empty() {
-                    return TipoSem::Desconocido;
-                }
-                let mut tipos = Vec::new();
-                for e in elementos {
-                    tipos.push(self.analizar_expresion(e));
-                }
-                // B.2: inferencia local de elemento de colección. Si algún elemento
-                // carece de tipo conocido no hay evidencia suficiente; si los tipos
-                // son heterogéneos sin tipo común demostrable se mantiene Desconocido.
-                if tipos.iter().any(|t| matches!(t, TipoSem::Desconocido)) {
-                    return TipoSem::Coleccion(Box::new(TipoSem::Desconocido), elementos.len());
-                }
-                let mut comun = tipos[0].clone();
-                for t in &tipos[1..] {
-                    let siguiente = tipo_comun(&comun, t);
-                    if matches!(siguiente, TipoSem::Desconocido) {
-                        comun = TipoSem::Desconocido;
-                        break;
-                    }
-                    comun = siguiente;
-                }
-                TipoSem::Coleccion(Box::new(comun), elementos.len())
+                self.analizar_expresion_arreglo_literal(elementos)
             }
             Expresion::Rango { inicio, fin, .. } => {
                 self.analizar_expresion(inicio);

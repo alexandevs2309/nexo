@@ -8694,466 +8694,14 @@ fn evaluar_builtin_http_servir(
         )),
     }
 }
-fn evaluar_builtin_http(
+
+fn evaluar_builtin_http_respuesta(
     nombre: &str,
     args: &[Valor],
     linea: usize,
     columna: usize,
-    entorno: &mut Entorno,
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
-        "http_get" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let url = match &args[0] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            crate::http::http_get(&url).map_err(|detalle| {
-                err_builtin(
-                    CausaError::ErrorDeRed {
-                        url: url.clone(),
-                        detalle,
-                    },
-                    linea,
-                    columna,
-                )
-            })
-        }
-        "http_post" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let url = match &args[0] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let cuerpo = match &args[1] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            crate::http::http_post(&url, &cuerpo).map_err(|detalle| {
-                err_builtin(
-                    CausaError::ErrorDeRed {
-                        url: url.clone(),
-                        detalle,
-                    },
-                    linea,
-                    columna,
-                )
-            })
-        }
-        "http_escuchar" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let host = match &args[0] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let puerto = match &args[1] {
-                Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero (0-65535)".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let addr = format!("{}:{}", host, puerto);
-            let listener = std::net::TcpListener::bind(&addr).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorDeRed {
-                        url: addr.clone(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            listener.set_nonblocking(false).ok();
-            Ok(Valor::ServidorHttp(std::sync::Arc::new(
-                std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
-                    listener,
-                    addr,
-                    tls: None,
-                }),
-            )))
-        }
-        "http_cerrar_servidor" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::ServidorHttp(_) => Ok(Valor::Nulo), // drop on release; explicit no-op MVP
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "servidor_http".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "https_escuchar" => {
-            if args.len() < 4 || args.len() > 5 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 4,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let host = match &args[0] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let puerto = match &args[1] {
-                Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero (0-65535)".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let cert_path = match &args[2] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let key_path = match &args[3] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let tls_cfg =
-                cargar_tls_server_config(&cert_path, &key_path, None).map_err(|detalle| {
-                    err_builtin(
-                        CausaError::ErrorDeRed {
-                            url: cert_path.clone(),
-                            detalle,
-                        },
-                        linea,
-                        columna,
-                    )
-                })?;
-            let addr = format!("{}:{}", host, puerto);
-            let listener = std::net::TcpListener::bind(&addr).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorDeRed {
-                        url: addr.clone(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            listener.set_nonblocking(false).ok();
-            Ok(Valor::ServidorHttp(std::sync::Arc::new(
-                std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
-                    listener,
-                    addr,
-                    tls: Some(tls_cfg),
-                }),
-            )))
-        }
-        "http_aceptar" => {
-            if args.len() < 2 || args.len() > 3 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let (listener, addr, tls_cfg) = match &args[0] {
-                Valor::ServidorHttp(arc) => {
-                    let g = arc.lock().map_err(|_| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: "<servidor_http>".into(),
-                                detalle: "mutex envenenado".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    (
-                        g.listener.try_clone().map_err(|e| {
-                            err_builtin(
-                                CausaError::ErrorDeRed {
-                                    url: g.addr.clone(),
-                                    detalle: e.to_string(),
-                                },
-                                linea,
-                                columna,
-                            )
-                        })?,
-                        g.addr.clone(),
-                        g.tls.clone(),
-                    )
-                }
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "servidor_http".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let mut timeout_ms: u64 = 30000;
-            let mut max_body_bytes: usize = 1024 * 1024;
-            let mut read_timeout_ms: u64 = 5000;
-            let mut max_header_bytes: usize = 16 * 1024;
-            let mut max_headers: usize = 100;
-            match &args[1] {
-                Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
-                Valor::Objeto(m) => {
-                    if let Some(Valor::Entero(n)) = m.get("timeout_ms")
-                        && *n >= 0
-                    {
-                        timeout_ms = *n as u64;
-                    }
-                    if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
-                        && *n > 0
-                    {
-                        max_body_bytes = *n as usize;
-                    }
-                    if let Some(Valor::Entero(n)) = m.get("read_timeout_ms")
-                        && *n > 0
-                    {
-                        read_timeout_ms = *n as u64;
-                    }
-                    if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
-                        && *n > 0
-                    {
-                        max_header_bytes = *n as usize;
-                    }
-                    if let Some(Valor::Entero(n)) = m.get("max_headers")
-                        && *n > 0
-                    {
-                        max_headers = *n as usize;
-                    }
-                }
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero o mapa".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            }
-            if args.len() == 3 {
-                match &args[2] {
-                    Valor::Entero(n) if *n > 0 => max_body_bytes = *n as usize,
-                    otro => {
-                        return Err(err_builtin(
-                            CausaError::AsignacionIncompatible {
-                                esperado: "entero (> 0)".to_string(),
-                                obtenido: otro.nombre_tipo().to_string(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                }
-            }
-            listener.set_nonblocking(true).ok();
-            let inicio = std::time::Instant::now();
-            let (stream, peer, req, keep_alive, buf_extra) = loop {
-                if inicio.elapsed().as_millis() as u64 >= timeout_ms {
-                    return Err(err_builtin(
-                        CausaError::ErrorDeRed {
-                            url: addr.clone(),
-                            detalle: "timeout esperando conexión".into(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-                let (tcp_s, p) = match listener.accept() {
-                    Ok((s, p)) => (s, p.to_string()),
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(std::time::Duration::from_millis(10));
-                        continue;
-                    }
-                    Err(e) => {
-                        return Err(err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: addr.clone(),
-                                detalle: e.to_string(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                };
-                let mut s = if let Some(cfg) = &tls_cfg {
-                    let _ = tcp_s.set_read_timeout(Some(std::time::Duration::from_millis(
-                        read_timeout_ms.min(5000),
-                    )));
-                    let _ = tcp_s.set_write_timeout(Some(std::time::Duration::from_millis(
-                        read_timeout_ms.min(5000),
-                    )));
-                    let conn_tls = match rustls::ServerConnection::new(std::sync::Arc::clone(cfg)) {
-                        Ok(c) => c,
-                        Err(_) => continue,
-                    };
-                    let mut tls = rustls::StreamOwned::new(conn_tls, tcp_s);
-                    if tls.conn.complete_io(&mut tls.sock).is_err() {
-                        continue;
-                    }
-                    crate::valor::HttpStream::Tls(Box::new(tls))
-                } else {
-                    crate::valor::HttpStream::Tcp(tcp_s)
-                };
-                match builtin_http_leer_request_cfg(
-                    &mut s,
-                    &p,
-                    read_timeout_ms,
-                    max_body_bytes,
-                    max_header_bytes,
-                    max_headers,
-                    Vec::new(),
-                ) {
-                    Ok((req, keep_alive, buf_extra)) => {
-                        break (s, p, req, keep_alive, buf_extra);
-                    }
-                    Err(err) => {
-                        use std::io::Write;
-                        let _ = s.write_all(err.status_line);
-                        let _ = s.flush();
-                        continue;
-                    }
-                }
-            };
-            Ok(Valor::ConexionHttp(std::sync::Arc::new(
-                std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
-                    stream,
-                    peer,
-                    req: Some(req),
-                    respondida: false,
-                    keep_alive,
-                    buf_extra,
-                }),
-            )))
-        }
         "http_responder" => {
             if args.len() != 4 {
                 return Err(err_builtin(
@@ -9796,6 +9344,509 @@ fn evaluar_builtin_http(
             );
             Ok(Valor::Objeto(m))
         }
+        _ => Err(err_builtin(
+            CausaError::VariableNoDefinida(nombre.to_string()),
+            linea,
+            columna,
+        )),
+    }
+}
+
+fn evaluar_builtin_http_servidor(
+    nombre: &str,
+    args: &[Valor],
+    linea: usize,
+    columna: usize,
+) -> Result<Valor, ErrorEjecucion> {
+    match nombre {
+        "http_escuchar" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let host = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let puerto = match &args[1] {
+                Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "entero (0-65535)".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let addr = format!("{}:{}", host, puerto);
+            let listener = std::net::TcpListener::bind(&addr).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: addr.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            listener.set_nonblocking(false).ok();
+            Ok(Valor::ServidorHttp(std::sync::Arc::new(
+                std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
+                    listener,
+                    addr,
+                    tls: None,
+                }),
+            )))
+        }
+        "http_cerrar_servidor" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            match &args[0] {
+                Valor::ServidorHttp(_) => Ok(Valor::Nulo), // drop on release; explicit no-op MVP
+                otro => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "servidor_http".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+            }
+        }
+        "https_escuchar" => {
+            if args.len() < 4 || args.len() > 5 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 4,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let host = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let puerto = match &args[1] {
+                Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "entero (0-65535)".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let cert_path = match &args[2] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let key_path = match &args[3] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let tls_cfg =
+                cargar_tls_server_config(&cert_path, &key_path, None).map_err(|detalle| {
+                    err_builtin(
+                        CausaError::ErrorDeRed {
+                            url: cert_path.clone(),
+                            detalle,
+                        },
+                        linea,
+                        columna,
+                    )
+                })?;
+            let addr = format!("{}:{}", host, puerto);
+            let listener = std::net::TcpListener::bind(&addr).map_err(|e| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: addr.clone(),
+                        detalle: e.to_string(),
+                    },
+                    linea,
+                    columna,
+                )
+            })?;
+            listener.set_nonblocking(false).ok();
+            Ok(Valor::ServidorHttp(std::sync::Arc::new(
+                std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
+                    listener,
+                    addr,
+                    tls: Some(tls_cfg),
+                }),
+            )))
+        }
+        "http_aceptar" => {
+            if args.len() < 2 || args.len() > 3 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let (listener, addr, tls_cfg) = match &args[0] {
+                Valor::ServidorHttp(arc) => {
+                    let g = arc.lock().map_err(|_| {
+                        err_builtin(
+                            CausaError::ErrorDeRed {
+                                url: "<servidor_http>".into(),
+                                detalle: "mutex envenenado".into(),
+                            },
+                            linea,
+                            columna,
+                        )
+                    })?;
+                    (
+                        g.listener.try_clone().map_err(|e| {
+                            err_builtin(
+                                CausaError::ErrorDeRed {
+                                    url: g.addr.clone(),
+                                    detalle: e.to_string(),
+                                },
+                                linea,
+                                columna,
+                            )
+                        })?,
+                        g.addr.clone(),
+                        g.tls.clone(),
+                    )
+                }
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "servidor_http".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let mut timeout_ms: u64 = 30000;
+            let mut max_body_bytes: usize = 1024 * 1024;
+            let mut read_timeout_ms: u64 = 5000;
+            let mut max_header_bytes: usize = 16 * 1024;
+            let mut max_headers: usize = 100;
+            match &args[1] {
+                Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
+                Valor::Objeto(m) => {
+                    if let Some(Valor::Entero(n)) = m.get("timeout_ms")
+                        && *n >= 0
+                    {
+                        timeout_ms = *n as u64;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
+                        && *n > 0
+                    {
+                        max_body_bytes = *n as usize;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("read_timeout_ms")
+                        && *n > 0
+                    {
+                        read_timeout_ms = *n as u64;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
+                        && *n > 0
+                    {
+                        max_header_bytes = *n as usize;
+                    }
+                    if let Some(Valor::Entero(n)) = m.get("max_headers")
+                        && *n > 0
+                    {
+                        max_headers = *n as usize;
+                    }
+                }
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "entero o mapa".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            }
+            if args.len() == 3 {
+                match &args[2] {
+                    Valor::Entero(n) if *n > 0 => max_body_bytes = *n as usize,
+                    otro => {
+                        return Err(err_builtin(
+                            CausaError::AsignacionIncompatible {
+                                esperado: "entero (> 0)".to_string(),
+                                obtenido: otro.nombre_tipo().to_string(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                }
+            }
+            listener.set_nonblocking(true).ok();
+            let inicio = std::time::Instant::now();
+            let (stream, peer, req, keep_alive, buf_extra) = loop {
+                if inicio.elapsed().as_millis() as u64 >= timeout_ms {
+                    return Err(err_builtin(
+                        CausaError::ErrorDeRed {
+                            url: addr.clone(),
+                            detalle: "timeout esperando conexión".into(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+                let (tcp_s, p) = match listener.accept() {
+                    Ok((s, p)) => (s, p.to_string()),
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                        continue;
+                    }
+                    Err(e) => {
+                        return Err(err_builtin(
+                            CausaError::ErrorDeRed {
+                                url: addr.clone(),
+                                detalle: e.to_string(),
+                            },
+                            linea,
+                            columna,
+                        ));
+                    }
+                };
+                let mut s = if let Some(cfg) = &tls_cfg {
+                    let _ = tcp_s.set_read_timeout(Some(std::time::Duration::from_millis(
+                        read_timeout_ms.min(5000),
+                    )));
+                    let _ = tcp_s.set_write_timeout(Some(std::time::Duration::from_millis(
+                        read_timeout_ms.min(5000),
+                    )));
+                    let conn_tls = match rustls::ServerConnection::new(std::sync::Arc::clone(cfg)) {
+                        Ok(c) => c,
+                        Err(_) => continue,
+                    };
+                    let mut tls = rustls::StreamOwned::new(conn_tls, tcp_s);
+                    if tls.conn.complete_io(&mut tls.sock).is_err() {
+                        continue;
+                    }
+                    crate::valor::HttpStream::Tls(Box::new(tls))
+                } else {
+                    crate::valor::HttpStream::Tcp(tcp_s)
+                };
+                match builtin_http_leer_request_cfg(
+                    &mut s,
+                    &p,
+                    read_timeout_ms,
+                    max_body_bytes,
+                    max_header_bytes,
+                    max_headers,
+                    Vec::new(),
+                ) {
+                    Ok((req, keep_alive, buf_extra)) => {
+                        break (s, p, req, keep_alive, buf_extra);
+                    }
+                    Err(err) => {
+                        use std::io::Write;
+                        let _ = s.write_all(err.status_line);
+                        let _ = s.flush();
+                        continue;
+                    }
+                }
+            };
+            Ok(Valor::ConexionHttp(std::sync::Arc::new(
+                std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
+                    stream,
+                    peer,
+                    req: Some(req),
+                    respondida: false,
+                    keep_alive,
+                    buf_extra,
+                }),
+            )))
+        }
+        _ => Err(err_builtin(
+            CausaError::VariableNoDefinida(nombre.to_string()),
+            linea,
+            columna,
+        )),
+    }
+}
+fn evaluar_builtin_http(
+    nombre: &str,
+    args: &[Valor],
+    linea: usize,
+    columna: usize,
+    entorno: &mut Entorno,
+) -> Result<Valor, ErrorEjecucion> {
+    match nombre {
+        "http_get" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let url = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            crate::http::http_get(&url).map_err(|detalle| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: url.clone(),
+                        detalle,
+                    },
+                    linea,
+                    columna,
+                )
+            })
+        }
+        "http_post" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let url = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let cuerpo = match &args[1] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            crate::http::http_post(&url, &cuerpo).map_err(|detalle| {
+                err_builtin(
+                    CausaError::ErrorDeRed {
+                        url: url.clone(),
+                        detalle,
+                    },
+                    linea,
+                    columna,
+                )
+            })
+        }
+        _ if matches!(
+            nombre,
+            "http_escuchar" | "http_cerrar_servidor" | "https_escuchar" | "http_aceptar"
+        ) =>
+        {
+            evaluar_builtin_http_servidor(nombre, args, linea, columna)
+        }
+        _ if matches!(
+            nombre,
+            "http_responder"
+                | "http_responder_archivo"
+                | "http_responder_chunked"
+                | "http_responder_inicio"
+                | "http_enviar_chunk"
+                | "http_responder_fin"
+                | "http_metricas"
+        ) =>
+        {
+            evaluar_builtin_http_respuesta(nombre, args, linea, columna)
+        }
+
         "http_siguiente" => {
             if args.is_empty() || args.len() > 3 {
                 return Err(err_builtin(
