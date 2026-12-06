@@ -6666,7 +6666,12 @@ fn evaluar_builtin_colecciones(
     }
 }
 
-fn evaluar_builtin_matematicas(
+#[allow(clippy::result_large_err)]
+pub(crate) fn math_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
+    evaluar_builtin_matematicas(nombre, args, 0, 0).map_err(|e| *e.causa)
+}
+
+pub(crate) fn evaluar_builtin_matematicas(
     nombre: &str,
     args: &[Valor],
     linea: usize,

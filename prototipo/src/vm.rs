@@ -402,6 +402,27 @@ impl MaquinaVirtual {
         self.nativos.entry(nombre.into()).or_insert(f);
     }
 
+    fn vm_err_desde_causa(c: crate::evaluador::CausaError) -> ErrorVm {
+        match c {
+            crate::evaluador::CausaError::FirmaInvalida {
+                funcion,
+                esperado,
+                obtenido,
+            } => ErrorVm::FirmaInvalida {
+                funcion,
+                esperado,
+                obtenido,
+            },
+            crate::evaluador::CausaError::AsignacionIncompatible { esperado, obtenido } => {
+                ErrorVm::AsignacionIncompatible { esperado, obtenido }
+            }
+            crate::evaluador::CausaError::Aritmetica(m) => ErrorVm::Aritmetico(m),
+            other => ErrorVm::AsignacionIncompatible {
+                esperado: "valor válido".to_string(),
+                obtenido: other.to_string(),
+            },
+        }
+    }
     /// Registra la biblioteca estándar mínima (mostrar, mostrar_sin_salto, longitud, etc.).
     pub fn registrar_stdlib(&mut self) {
         self.registrar_stdlib_a();
@@ -1706,57 +1727,23 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "abs",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Entero(n)) => Ok(Valor::Entero(n.saturating_abs())),
-                Some(Valor::Real(x)) => Ok(Valor::Real(x.abs())),
-                Some(Valor::Decimal(m)) => {
-                    let abs = if *m < 0 { -m } else { *m };
-                    Ok(Valor::Decimal(abs))
-                }
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "número".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::math_builtin_core("abs", args).map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_stdlib_b2();
     }
 
     fn registrar_stdlib_b2(&mut self) {
-        self.registrar_nativo(
-            "min",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Entero(a)), Some(Valor::Entero(b))) => Ok(Valor::Entero((*a).min(*b))),
-                (Some(Valor::Real(a)), Some(Valor::Real(b))) => Ok(Valor::Real(a.min(*b))),
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "números compatibles".to_string(),
-                    obtenido: format!(
-                        "{}, {}",
-                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                    ),
+        for nombre in ["min", "max"] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| {
+                    crate::evaluador::math_builtin_core(&n, args).map_err(Self::vm_err_desde_causa)
                 }),
-            }),
-        );
-        self.registrar_nativo(
-            "max",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Entero(a)), Some(Valor::Entero(b))) => Ok(Valor::Entero((*a).max(*b))),
-                (Some(Valor::Real(a)), Some(Valor::Real(b))) => Ok(Valor::Real(a.max(*b))),
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "números compatibles".to_string(),
-                    obtenido: format!(
-                        "{}, {}",
-                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                    ),
-                }),
-            }),
-        );
+            );
+        }
         self.registrar_nativo(
             "mayusculas",
             std::sync::Arc::new(|args: &[Valor]| match args.first() {
@@ -2137,45 +2124,9 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "potencia",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Entero(base)), Some(Valor::Entero(exp))) if *exp >= 0 => {
-                    match base.checked_pow(*exp as u32) {
-                        Some(r) => Ok(Valor::Entero(r)),
-                        None => Err(ErrorVm::Aritmetico(
-                            crate::valor::MotivoAritmetico::DesbordamientoEntero,
-                        )),
-                    }
-                }
-                (Some(b), Some(e)) => {
-                    let base = match b {
-                        Valor::Entero(x) => *x as f64,
-                        Valor::Decimal(x) => *x as f64 / crate::valor::FACTOR_ESCALA as f64,
-                        Valor::Real(x) => *x,
-                        _ => {
-                            return Err(ErrorVm::AsignacionIncompatible {
-                                esperado: "número".to_string(),
-                                obtenido: e.nombre_tipo().to_string(),
-                            });
-                        }
-                    };
-                    let exp = match e {
-                        Valor::Entero(x) => *x as f64,
-                        Valor::Decimal(x) => *x as f64 / crate::valor::FACTOR_ESCALA as f64,
-                        Valor::Real(x) => *x,
-                        _ => {
-                            return Err(ErrorVm::AsignacionIncompatible {
-                                esperado: "número".to_string(),
-                                obtenido: e.nombre_tipo().to_string(),
-                            });
-                        }
-                    };
-                    Ok(Valor::Real(base.powf(exp)))
-                }
-                _ => Err(ErrorVm::FirmaInvalida {
-                    funcion: "potencia".to_string(),
-                    esperado: 2,
-                    obtenido: args.len(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::math_builtin_core("potencia", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
     }
@@ -2184,101 +2135,15 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "raiz",
             std::sync::Arc::new(|args: &[Valor]| {
-                let valor = match args.first() {
-                    Some(Valor::Entero(x)) => *x as f64,
-                    Some(Valor::Decimal(x)) => *x as f64 / crate::valor::FACTOR_ESCALA as f64,
-                    Some(Valor::Real(x)) => *x,
-                    otro => {
-                        return Err(ErrorVm::AsignacionIncompatible {
-                            esperado: "número".to_string(),
-                            obtenido: otro.map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
-                        });
-                    }
-                };
-                Ok(Valor::Real(valor.sqrt()))
+                crate::evaluador::math_builtin_core("raiz", args).map_err(Self::vm_err_desde_causa)
             }),
         );
         for nombre in ["piso", "techo", "redondear"] {
-            let nombre_owned = nombre.to_string();
+            let n = nombre.to_string();
             self.registrar_nativo(
                 nombre,
                 std::sync::Arc::new(move |args: &[Valor]| {
-                    let nombre = nombre_owned.as_str();
-                    if args.len() != 1 {
-                        return Err(ErrorVm::FirmaInvalida {
-                            funcion: nombre.to_string(),
-                            esperado: 1,
-                            obtenido: args.len(),
-                        });
-                    }
-                    let n: i64 = match args.first() {
-                        Some(Valor::Entero(v)) => *v,
-                        Some(Valor::Decimal(v)) => {
-                            let s = crate::valor::FACTOR_ESCALA;
-                            let base = *v / s;
-                            let rem = *v % s;
-                            let res = match nombre {
-                                "piso" => {
-                                    if rem != 0 && *v < 0 {
-                                        base - 1
-                                    } else {
-                                        base
-                                    }
-                                }
-                                "techo" => {
-                                    if rem != 0 && *v > 0 {
-                                        base + 1
-                                    } else {
-                                        base
-                                    }
-                                }
-                                _ => {
-                                    // half away from zero
-                                    let sign: i128 = if *v < 0 { -1 } else { 1 };
-                                    let av = v.abs();
-                                    let abase = av / s;
-                                    let arem = av % s;
-                                    let arred = if arem * 2 >= s { abase + 1 } else { abase };
-                                    sign * arred
-                                }
-                            };
-                            i64::try_from(res).map_err(|_| {
-                                ErrorVm::Aritmetico(
-                                    crate::valor::MotivoAritmetico::DesbordamientoEntero,
-                                )
-                            })?
-                        }
-                        Some(Valor::Real(v)) => {
-                            if !v.is_finite() {
-                                return Err(ErrorVm::Aritmetico(
-                                    crate::valor::MotivoAritmetico::DesbordamientoEntero,
-                                ));
-                            }
-                            let n = match nombre {
-                                "piso" => v.floor(),
-                                "techo" => v.ceil(),
-                                _ => v.round(), // half away from zero
-                            };
-                            // Intervalo válido i64: [-2^63, 2^63). No usar i64::MAX as f64 (redondea a 2^63).
-                            const LIMITE_SUP_EXCLUSIVO: f64 = 9223372036854775808.0_f64; // 2^63
-                            if n < i64::MIN as f64 || n >= LIMITE_SUP_EXCLUSIVO {
-                                return Err(ErrorVm::Aritmetico(
-                                    crate::valor::MotivoAritmetico::DesbordamientoEntero,
-                                ));
-                            }
-                            n as i64
-                        }
-                        Some(otro) => {
-                            return Err(ErrorVm::AsignacionIncompatible {
-                                esperado: "número".to_string(),
-                                obtenido: otro.nombre_tipo().to_string(),
-                            });
-                        }
-                        None => {
-                            return Err(ErrorVm::ArgumentosInsuficientes { faltantes: 1 });
-                        }
-                    };
-                    Ok(Valor::Entero(n))
+                    crate::evaluador::math_builtin_core(&n, args).map_err(Self::vm_err_desde_causa)
                 }),
             );
         }
