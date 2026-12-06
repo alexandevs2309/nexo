@@ -5625,73 +5625,47 @@ fn err_builtin(causa: CausaError, linea: usize, columna: usize) -> ErrorEjecucio
     error(causa, linea, columna)
 }
 
-fn evaluar_builtin_json(
-    nombre: &str,
-    args: &[Valor],
-    linea: usize,
-    columna: usize,
-) -> Result<Valor, ErrorEjecucion> {
+#[allow(clippy::result_large_err)]
+pub(crate) fn json_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
     match nombre {
         "json_parsear" => {
             if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: "json_parsear".to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
+                return Err(CausaError::FirmaInvalida {
+                    funcion: "json_parsear".to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
             }
             let texto = match &args[0] {
                 Valor::Texto(s) => s.clone(),
                 otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
                 }
             };
-            let jv: serde_json::Value = serde_json::from_str(&texto).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorJson {
-                        detalle: format!("JSON inválido: {e}"),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
+            let jv: serde_json::Value =
+                serde_json::from_str(&texto).map_err(|e| CausaError::ErrorJson {
+                    detalle: format!("JSON inválido: {e}"),
+                })?;
             Ok(json_a_valor(jv))
         }
-
         "json_intentar_parsear" => {
             if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: "json_intentar_parsear".to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
+                return Err(CausaError::FirmaInvalida {
+                    funcion: "json_intentar_parsear".to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
             }
             let texto = match &args[0] {
                 Valor::Texto(s) => s.clone(),
                 otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
                 }
             };
             match serde_json::from_str::<serde_json::Value>(&texto) {
@@ -5699,87 +5673,61 @@ fn evaluar_builtin_json(
                 Err(_) => Ok(Valor::Nulo),
             }
         }
-
         "json_serializar" => {
             if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: "json_serializar".to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
+                return Err(CausaError::FirmaInvalida {
+                    funcion: "json_serializar".to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
             }
-            let jv = valor_a_json(&args[0]).map_err(|msg| {
-                err_builtin(
-                    CausaError::ErrorJson {
-                        detalle: format!("valor no serializable en JSON: {msg}"),
-                    },
-                    linea,
-                    columna,
-                )
+            let jv = valor_a_json(&args[0]).map_err(|msg| CausaError::ErrorJson {
+                detalle: format!("valor no serializable en JSON: {msg}"),
             })?;
-            let s = serde_json::to_string(&jv).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorJson {
-                        detalle: format!("no se pudo serializar JSON: {e}"),
-                    },
-                    linea,
-                    columna,
-                )
+            let s = serde_json::to_string(&jv).map_err(|e| CausaError::ErrorJson {
+                detalle: format!("no se pudo serializar JSON: {e}"),
             })?;
             Ok(Valor::Texto(s))
         }
-
         "json_obtener" => {
             if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: "json_obtener".to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
+                return Err(CausaError::FirmaInvalida {
+                    funcion: "json_obtener".to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
             }
             let mapa = match &args[0] {
                 Valor::Objeto(m) => m.clone(),
                 otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "objeto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "objeto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
                 }
             };
             let clave = match &args[1] {
                 Valor::Texto(s) => s.clone(),
                 otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
                 }
             };
             Ok(mapa.get(&clave).cloned().unwrap_or(Valor::Nulo))
         }
-
-        _ => Err(err_builtin(
-            CausaError::VariableNoDefinida(nombre.to_string()),
-            linea,
-            columna,
-        )),
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
     }
+}
+
+fn evaluar_builtin_json(
+    nombre: &str,
+    args: &[Valor],
+    linea: usize,
+    columna: usize,
+) -> Result<Valor, ErrorEjecucion> {
+    json_builtin_core(nombre, args).map_err(|causa| err_builtin(causa, linea, columna))
 }
 
 fn evaluar_builtin_ffi(

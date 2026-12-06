@@ -1873,20 +1873,24 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "json_parsear",
             std::sync::Arc::new(|args: &[Valor]| {
-                let texto = match args.first() {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
+                crate::evaluador::json_builtin_core("json_parsear", args).map_err(|c| match c {
+                    crate::evaluador::CausaError::ErrorJson { detalle } => {
+                        ErrorVm::ErrorJson { detalle }
+                    }
+                    crate::evaluador::CausaError::AsignacionIncompatible { .. } => {
+                        ErrorVm::TipoEsperado {
                             esperado: "texto",
                             encontrado: "otro",
-                        });
+                        }
                     }
-                };
-                let jv: serde_json::Value =
-                    serde_json::from_str(&texto).map_err(|e| ErrorVm::ErrorJson {
-                        detalle: format!("JSON inválido: {e}"),
-                    })?;
-                Ok(json_a_valor(jv))
+                    crate::evaluador::CausaError::FirmaInvalida { .. } => ErrorVm::TipoEsperado {
+                        esperado: "texto",
+                        encontrado: "otro",
+                    },
+                    other => ErrorVm::ErrorJson {
+                        detalle: other.to_string(),
+                    },
+                })
             }),
         );
         self.registrar_stdlib_b3();
@@ -1896,58 +1900,65 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "json_intentar_parsear",
             std::sync::Arc::new(|args: &[Valor]| {
-                let texto = match args.first() {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
-                        });
+                crate::evaluador::json_builtin_core("json_intentar_parsear", args).map_err(|c| {
+                    match c {
+                        crate::evaluador::CausaError::ErrorJson { detalle } => {
+                            ErrorVm::ErrorJson { detalle }
+                        }
+                        crate::evaluador::CausaError::AsignacionIncompatible { .. } => {
+                            ErrorVm::TipoEsperado {
+                                esperado: "texto",
+                                encontrado: "otro",
+                            }
+                        }
+                        crate::evaluador::CausaError::FirmaInvalida { .. } => {
+                            ErrorVm::TipoEsperado {
+                                esperado: "texto",
+                                encontrado: "otro",
+                            }
+                        }
+                        other => ErrorVm::ErrorJson {
+                            detalle: other.to_string(),
+                        },
                     }
-                };
-                match serde_json::from_str::<serde_json::Value>(&texto) {
-                    Ok(jv) => Ok(json_a_valor(jv)),
-                    Err(_) => Ok(Valor::Nulo),
-                }
+                })
             }),
         );
         self.registrar_nativo(
             "json_serializar",
             std::sync::Arc::new(|args: &[Valor]| {
-                let jv =
-                    valor_a_json(&args.first().cloned().unwrap_or(Valor::Nulo)).map_err(|e| {
-                        ErrorVm::ErrorJson {
-                            detalle: format!("valor no serializable en JSON: {e}"),
-                        }
-                    })?;
-                let s = serde_json::to_string(&jv).map_err(|e| ErrorVm::ErrorJson {
-                    detalle: format!("no se pudo serializar JSON: {e}"),
-                })?;
-                Ok(Valor::Texto(s))
+                crate::evaluador::json_builtin_core("json_serializar", args).map_err(|c| match c {
+                    crate::evaluador::CausaError::ErrorJson { detalle } => {
+                        ErrorVm::ErrorJson { detalle }
+                    }
+                    other => ErrorVm::ErrorJson {
+                        detalle: other.to_string(),
+                    },
+                })
             }),
         );
         self.registrar_nativo(
             "json_obtener",
             std::sync::Arc::new(|args: &[Valor]| {
-                let mapa = match args.first() {
-                    Some(Valor::Objeto(m)) => m.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "objeto",
+                crate::evaluador::json_builtin_core("json_obtener", args).map_err(|c| match c {
+                    crate::evaluador::CausaError::AsignacionIncompatible { esperado, .. } => {
+                        ErrorVm::TipoEsperado {
+                            esperado: if esperado == "objeto" {
+                                "objeto"
+                            } else {
+                                "texto"
+                            },
                             encontrado: "otro",
-                        });
+                        }
                     }
-                };
-                let clave = match args.get(1) {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                Ok(mapa.get(&clave).cloned().unwrap_or(Valor::Nulo))
+                    crate::evaluador::CausaError::FirmaInvalida { .. } => ErrorVm::TipoEsperado {
+                        esperado: "objeto",
+                        encontrado: "otro",
+                    },
+                    other => ErrorVm::ErrorJson {
+                        detalle: other.to_string(),
+                    },
+                })
             }),
         );
         self.registrar_nativo(
@@ -4485,16 +4496,6 @@ fn aplicar_unop(op: &MirUnOp, a: &Valor) -> Result<Valor, ErrorVm> {
             }),
         },
     }
-}
-
-/// Convierte un `serde_json::Value` en un `Valor` de BASILISCO.
-fn json_a_valor(v: serde_json::Value) -> Valor {
-    crate::evaluador::json_a_valor(v)
-}
-
-/// Convierte un `Valor` en `serde_json::Value`.
-fn valor_a_json(v: &Valor) -> Result<serde_json::Value, String> {
-    crate::evaluador::valor_a_json(v)
 }
 
 /// Comparador homogéneo para `ordenar` (tex (texto), o numéricos en orden de conversión implícita).
