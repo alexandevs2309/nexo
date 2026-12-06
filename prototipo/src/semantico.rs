@@ -3999,6 +3999,67 @@ impl ContextoSemantico {
             }
         }
     }
+
+    fn analizar_expresion_igualdad(&mut self, a: &Expresion, b: &Expresion) -> TipoSem {
+        let ta = self.analizar_expresion(a);
+        let tb = self.analizar_expresion(b);
+        if es_param_opaco(&ta) || es_param_opaco(&tb) {
+            self.error(
+                CausaError::OperacionProhibidaPorOpacidad {
+                    detalle: "comparación de igualdad sobre parámetro de tipo opaco".to_string(),
+                },
+                1,
+                1,
+            );
+        } else if matches!(ta, TipoSem::Nominal(_)) || matches!(tb, TipoSem::Nominal(_)) {
+            let tn = if matches!(ta, TipoSem::Nominal(_)) {
+                ta.nombre()
+            } else {
+                tb.nombre()
+            };
+            self.error(CausaError::IgualdadNominalNoSoportada { tipo: tn }, 1, 1);
+        } else if !matches!(ta, TipoSem::Desconocido)
+            && !matches!(tb, TipoSem::Desconocido)
+            && !comparables(&ta, &tb)
+        {
+            self.error(
+                CausaError::TiposIncompatibles {
+                    izquierdo: ta.estatico(),
+                    derecho: tb.estatico(),
+                },
+                1,
+                1,
+            );
+        }
+        TipoSem::Logico
+    }
+
+    fn analizar_expresion_comparacion(&mut self, a: &Expresion, b: &Expresion) -> TipoSem {
+        let ta = self.analizar_expresion(a);
+        let tb = self.analizar_expresion(b);
+        if es_param_opaco(&ta) || es_param_opaco(&tb) {
+            self.error(
+                CausaError::OperacionProhibidaPorOpacidad {
+                    detalle: "comparación de orden sobre parámetro de tipo opaco".to_string(),
+                },
+                1,
+                1,
+            );
+        } else if !matches!(ta, TipoSem::Desconocido)
+            && !matches!(tb, TipoSem::Desconocido)
+            && !ordenables(&ta, &tb)
+        {
+            self.error(
+                CausaError::TiposIncompatibles {
+                    izquierdo: ta.estatico(),
+                    derecho: tb.estatico(),
+                },
+                1,
+                1,
+            );
+        }
+        TipoSem::Logico
+    }
     fn analizar_expresion(&mut self, e: &Expresion) -> TipoSem {
         match e {
             Expresion::ConstruccionEstructura {
@@ -4069,69 +4130,12 @@ impl ContextoSemantico {
             | Expresion::Division(a, b)
             | Expresion::Modulo(a, b) => self.analizar_expresion_aritmetica(a, b),
             Expresion::IgualIgual(a, b) | Expresion::Distinto(a, b) => {
-                let ta = self.analizar_expresion(a);
-                let tb = self.analizar_expresion(b);
-                if es_param_opaco(&ta) || es_param_opaco(&tb) {
-                    self.error(
-                        CausaError::OperacionProhibidaPorOpacidad {
-                            detalle: "comparación de igualdad sobre parámetro de tipo opaco"
-                                .to_string(),
-                        },
-                        1,
-                        1,
-                    );
-                } else if matches!(ta, TipoSem::Nominal(_)) || matches!(tb, TipoSem::Nominal(_)) {
-                    let tn = if matches!(ta, TipoSem::Nominal(_)) {
-                        ta.nombre()
-                    } else {
-                        tb.nombre()
-                    };
-                    self.error(CausaError::IgualdadNominalNoSoportada { tipo: tn }, 1, 1);
-                } else if !matches!(ta, TipoSem::Desconocido)
-                    && !matches!(tb, TipoSem::Desconocido)
-                    && !comparables(&ta, &tb)
-                {
-                    self.error(
-                        CausaError::TiposIncompatibles {
-                            izquierdo: ta.estatico(),
-                            derecho: tb.estatico(),
-                        },
-                        1,
-                        1,
-                    );
-                }
-                TipoSem::Logico
+                self.analizar_expresion_igualdad(a, b)
             }
             Expresion::Menor(a, b)
             | Expresion::MenorIgual(a, b)
             | Expresion::Mayor(a, b)
-            | Expresion::MayorIgual(a, b) => {
-                let ta = self.analizar_expresion(a);
-                let tb = self.analizar_expresion(b);
-                if es_param_opaco(&ta) || es_param_opaco(&tb) {
-                    self.error(
-                        CausaError::OperacionProhibidaPorOpacidad {
-                            detalle: "comparación de orden sobre parámetro de tipo opaco"
-                                .to_string(),
-                        },
-                        1,
-                        1,
-                    );
-                } else if !matches!(ta, TipoSem::Desconocido)
-                    && !matches!(tb, TipoSem::Desconocido)
-                    && !ordenables(&ta, &tb)
-                {
-                    self.error(
-                        CausaError::TiposIncompatibles {
-                            izquierdo: ta.estatico(),
-                            derecho: tb.estatico(),
-                        },
-                        1,
-                        1,
-                    );
-                }
-                TipoSem::Logico
-            }
+            | Expresion::MayorIgual(a, b) => self.analizar_expresion_comparacion(a, b),
             Expresion::No(x) => {
                 let t = self.analizar_expresion(x);
                 if es_param_opaco(&t) {
