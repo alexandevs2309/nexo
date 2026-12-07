@@ -7345,87 +7345,68 @@ fn evaluar_builtin_texto(
     }
 }
 
+#[allow(clippy::result_large_err)]
+pub(crate) fn tiempo_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
+    match nombre {
+        "ahora" => {
+            if !args.is_empty() {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 0,
+                    obtenido: args.len(),
+                });
+            }
+            Ok(crate::fechas::ahora())
+        }
+        "fecha_actual" => {
+            if !args.is_empty() {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 0,
+                    obtenido: args.len(),
+                });
+            }
+            Ok(crate::fechas::fecha_actual())
+        }
+        "formatear_fecha" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            let ms = match &args[0] {
+                Valor::Entero(v) => *v,
+                otro => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "entero".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            let formato = match &args[1] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            Ok(crate::fechas::formatear_fecha(ms, &formato))
+        }
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
 fn evaluar_builtin_tiempo(
     nombre: &str,
     args: &[Valor],
     linea: usize,
     columna: usize,
 ) -> Result<Valor, ErrorEjecucion> {
-    match nombre {
-        "ahora" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            Ok(crate::fechas::ahora())
-        }
-        "fecha_actual" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            Ok(crate::fechas::fecha_actual())
-        }
-        "formatear_fecha" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let ms = match &args[0] {
-                Valor::Entero(v) => *v,
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let formato = match &args[1] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            Ok(crate::fechas::formatear_fecha(ms, &formato))
-        }
-        _ => Err(err_builtin(
-            CausaError::VariableNoDefinida(nombre.to_string()),
-            linea,
-            columna,
-        )),
-    }
+    tiempo_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
 }
 
 fn evaluar_builtin_archivos(

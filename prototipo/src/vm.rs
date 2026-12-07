@@ -602,38 +602,16 @@ impl MaquinaVirtual {
                 }
             }),
         );
-        self.registrar_nativo(
-            "ahora",
-            std::sync::Arc::new(|_args: &[Valor]| Ok(crate::fechas::ahora())),
-        );
-        self.registrar_nativo(
-            "fecha_actual",
-            std::sync::Arc::new(|_args: &[Valor]| Ok(crate::fechas::fecha_actual())),
-        );
-        self.registrar_nativo(
-            "formatear_fecha",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let ms = match args.first() {
-                    Some(Valor::Entero(v)) => *v,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let formato = match args.get(1) {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                Ok(crate::fechas::formatear_fecha(ms, &formato))
-            }),
-        );
+        for nombre in ["ahora", "fecha_actual", "formatear_fecha"] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| {
+                    crate::evaluador::tiempo_builtin_core(&n, args)
+                        .map_err(Self::vm_err_desde_causa)
+                }),
+            );
+        }
         self.registrar_nativo(
             "http_get",
             std::sync::Arc::new(|args: &[Valor]| {
