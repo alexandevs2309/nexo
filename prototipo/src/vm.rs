@@ -455,6 +455,13 @@ impl MaquinaVirtual {
             crate::evaluador::CausaError::CanalCerradoVacio { id } => {
                 ErrorVm::CanalCerradoVacio { id }
             }
+            crate::evaluador::CausaError::TareaInexistente { id } => {
+                ErrorVm::TareaInexistente { id }
+            }
+            crate::evaluador::CausaError::TareaYaEsperada { id } => ErrorVm::TareaYaEsperada { id },
+            crate::evaluador::CausaError::TareaFallida { id, detalle } => {
+                ErrorVm::TareaFallida { id, detalle }
+            }
             other => ErrorVm::AsignacionIncompatible {
                 esperado: "valor válido".to_string(),
                 obtenido: other.to_string(),
@@ -3104,34 +3111,7 @@ impl MaquinaVirtual {
 
     /// `esperar_tarea(id)`: espera (join) la tarea y devuelve su valor.
     fn esperar_tarea(&mut self, args: &[Valor]) -> Result<Valor, ErrorVm> {
-        let id = match &args[0] {
-            Valor::Entero(v) => *v as usize,
-            otro => {
-                return Err(ErrorVm::TipoEsperado {
-                    esperado: "entero",
-                    encontrado: otro.nombre_tipo(),
-                });
-            }
-        };
-        let handle = {
-            let reg_tareas = crate::evaluador::tareas_actual();
-            let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
-            if id >= tareas.len() {
-                return Err(ErrorVm::TareaInexistente { id });
-            }
-            tareas[id].take()
-        };
-        match handle {
-            Some(h) => match h.join() {
-                Ok(Ok(v)) => Ok(v),
-                Ok(Err(e)) => Err(ErrorVm::TareaFallida { id, detalle: e }),
-                Err(_) => Err(ErrorVm::TareaFallida {
-                    id,
-                    detalle: "pánico en tarea".to_string(),
-                }),
-            },
-            None => Err(ErrorVm::TareaYaEsperada { id }),
-        }
+        crate::evaluador::esperar_tarea_core(args, Self::vm_err_desde_causa)
     }
 
     /// Lee un operando: clona el local o materializa la constante.

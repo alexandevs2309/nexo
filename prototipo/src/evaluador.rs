@@ -5954,6 +5954,47 @@ pub(crate) fn canal_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, 
     }
 }
 
+pub(crate) fn esperar_tarea_core<E>(
+    args: &[Valor],
+    mut mk_err: impl FnMut(CausaError) -> E,
+) -> Result<Valor, E> {
+    if args.len() != 1 {
+        return Err(mk_err(CausaError::FirmaInvalida {
+            funcion: "esperar_tarea".to_string(),
+            esperado: 1,
+            obtenido: args.len(),
+        }));
+    }
+    let id = match &args[0] {
+        Valor::Entero(v) => *v as usize,
+        otro => {
+            return Err(mk_err(CausaError::AsignacionIncompatible {
+                esperado: "entero".to_string(),
+                obtenido: otro.nombre_tipo().to_string(),
+            }));
+        }
+    };
+    let handle = {
+        let reg = tareas_actual();
+        let mut tareas = reg.lock().unwrap_or_else(|e| e.into_inner());
+        if id >= tareas.len() {
+            return Err(mk_err(CausaError::TareaInexistente { id }));
+        }
+        tareas[id].take()
+    };
+    match handle {
+        Some(h) => match h.join() {
+            Ok(Ok(v)) => Ok(v),
+            Ok(Err(e)) => Err(mk_err(CausaError::TareaFallida { id, detalle: e })),
+            Err(_) => Err(mk_err(CausaError::TareaFallida {
+                id,
+                detalle: "pánico en tarea".to_string(),
+            })),
+        },
+        None => Err(mk_err(CausaError::TareaYaEsperada { id })),
+    }
+}
+
 fn evaluar_builtin_concurrencia(
     nombre: &str,
     args: &[Valor],
@@ -6024,67 +6065,7 @@ fn evaluar_builtin_concurrencia(
             tareas.push(Some(handle));
             Ok(Valor::Entero(id as i64))
         }
-        "esperar_tarea" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let id = match &args[0] {
-                Valor::Entero(v) => *v as usize,
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let handle = {
-                let reg_tareas = tareas_actual();
-                let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
-                if id >= tareas.len() {
-                    return Err(err_builtin(
-                        CausaError::TareaInexistente { id },
-                        linea,
-                        columna,
-                    ));
-                }
-                tareas[id].take()
-            };
-            match handle {
-                Some(h) => match h.join() {
-                    Ok(Ok(v)) => Ok(v),
-                    Ok(Err(e)) => Err(err_builtin(
-                        CausaError::TareaFallida { id, detalle: e },
-                        linea,
-                        columna,
-                    )),
-                    Err(_) => Err(err_builtin(
-                        CausaError::TareaFallida {
-                            id,
-                            detalle: "pánico en tarea".to_string(),
-                        },
-                        linea,
-                        columna,
-                    )),
-                },
-                None => Err(err_builtin(
-                    CausaError::TareaYaEsperada { id },
-                    linea,
-                    columna,
-                )),
-            }
-        }
+        "esperar_tarea" => esperar_tarea_core(args, |c| err_builtin(c, linea, columna)),
         "crear_canal" | "enviar" | "recibir" | "cerrar_canal" => {
             canal_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
