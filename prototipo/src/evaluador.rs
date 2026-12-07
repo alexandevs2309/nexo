@@ -7806,323 +7806,81 @@ fn evaluar_builtin_colecciones_util(
     }
 }
 
+#[allow(clippy::result_large_err)]
+pub(crate) fn http_req_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
+    let esperado = if nombre == "http_req_header" { 2 } else { 1 };
+    if args.len() != esperado {
+        return Err(CausaError::FirmaInvalida {
+            funcion: nombre.to_string(),
+            esperado,
+            obtenido: args.len(),
+        });
+    }
+    let a = match &args[0] {
+        Valor::ConexionHttp(a) => std::sync::Arc::clone(a),
+        otro => {
+            return Err(CausaError::AsignacionIncompatible {
+                esperado: "conexion_http".into(),
+                obtenido: otro.nombre_tipo().to_string(),
+            });
+        }
+    };
+    let g = a.lock().map_err(|_| CausaError::ErrorDeRed {
+        url: "<conexion_http>".into(),
+        detalle: "mutex envenenado".into(),
+    })?;
+    let r = g.req.clone().ok_or_else(|| CausaError::ErrorDeRed {
+        url: g.peer.clone(),
+        detalle: "sin request".into(),
+    })?;
+    match nombre {
+        "http_req_metodo" => Ok(Valor::Texto(r.metodo)),
+        "http_req_ruta" => Ok(Valor::Texto(r.ruta)),
+        "http_req_cuerpo" => Ok(Valor::Texto(r.body)),
+        "http_req_path" => {
+            let path = r
+                .ruta
+                .split_once('?')
+                .map(|(p, _)| p.to_string())
+                .unwrap_or(r.ruta);
+            Ok(Valor::Texto(path))
+        }
+        "http_req_query" => {
+            let q = r
+                .ruta
+                .split_once('?')
+                .map(|(_, q)| q.to_string())
+                .unwrap_or_default();
+            Ok(Valor::Texto(q))
+        }
+        "http_req_header" => {
+            let nombre_h = match &args[1] {
+                Valor::Texto(s) => s.to_lowercase(),
+                otro => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".into(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            for (k, v) in &r.headers {
+                if k.to_lowercase() == nombre_h {
+                    return Ok(Valor::Texto(v.clone()));
+                }
+            }
+            Ok(Valor::Nulo)
+        }
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
 fn evaluar_builtin_http_req(
     nombre: &str,
     args: &[Valor],
     linea: usize,
     columna: usize,
 ) -> Result<Valor, ErrorEjecucion> {
-    match nombre {
-        "http_req_metodo" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::ConexionHttp(a) => {
-                    let g = a.lock().map_err(|_| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: "<conexion_http>".into(),
-                                detalle: "mutex envenenado".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let r = g.req.as_ref().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: g.peer.clone(),
-                                detalle: "sin request".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    Ok(Valor::Texto(r.metodo.clone()))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "conexion_http".into(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "http_req_ruta" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::ConexionHttp(a) => {
-                    let g = a.lock().map_err(|_| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: "<conexion_http>".into(),
-                                detalle: "mutex envenenado".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let r = g.req.as_ref().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: g.peer.clone(),
-                                detalle: "sin request".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    Ok(Valor::Texto(r.ruta.clone()))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "conexion_http".into(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "http_req_cuerpo" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::ConexionHttp(a) => {
-                    let g = a.lock().map_err(|_| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: "<conexion_http>".into(),
-                                detalle: "mutex envenenado".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let r = g.req.as_ref().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: g.peer.clone(),
-                                detalle: "sin request".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    Ok(Valor::Texto(r.body.clone()))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "conexion_http".into(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "http_req_header" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let nombre_h = match &args[1] {
-                Valor::Texto(s) => s.to_lowercase(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".into(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            match &args[0] {
-                Valor::ConexionHttp(a) => {
-                    let g = a.lock().map_err(|_| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: "<conexion_http>".into(),
-                                detalle: "mutex envenenado".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let r = g.req.as_ref().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: g.peer.clone(),
-                                detalle: "sin request".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    for (k, v) in &r.headers {
-                        if k.to_lowercase() == nombre_h {
-                            return Ok(Valor::Texto(v.clone()));
-                        }
-                    }
-                    Ok(Valor::Nulo)
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "conexion_http".into(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "http_req_query" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::ConexionHttp(a) => {
-                    let g = a.lock().map_err(|_| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: "<conexion_http>".into(),
-                                detalle: "mutex envenenado".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let r = g.req.as_ref().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: g.peer.clone(),
-                                detalle: "sin request".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let q = r
-                        .ruta
-                        .split_once('?')
-                        .map(|(_, q)| q.to_string())
-                        .unwrap_or_default();
-                    Ok(Valor::Texto(q))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "conexion_http".into(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "http_req_path" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::ConexionHttp(a) => {
-                    let g = a.lock().map_err(|_| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: "<conexion_http>".into(),
-                                detalle: "mutex envenenado".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let r = g.req.as_ref().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeRed {
-                                url: g.peer.clone(),
-                                detalle: "sin request".into(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let pth = r
-                        .ruta
-                        .split_once('?')
-                        .map(|(p, _)| p.to_string())
-                        .unwrap_or_else(|| r.ruta.clone());
-                    Ok(Valor::Texto(pth))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "conexion_http".into(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        _ => Err(err_builtin(
-            CausaError::VariableNoDefinida(nombre.to_string()),
-            linea,
-            columna,
-        )),
-    }
+    http_req_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
 }
 
 fn evaluar_builtin_http_servir(

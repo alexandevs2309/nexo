@@ -459,6 +459,9 @@ impl MaquinaVirtual {
                 esperado: "archivo abierto",
                 encontrado: "archivo ya cerrado",
             },
+            crate::evaluador::CausaError::ErrorDeRed { url, detalle } => {
+                ErrorVm::ErrorDeRed { url, detalle }
+            }
             crate::evaluador::CausaError::FFIInvalido { causa } => ErrorVm::FfiInvalido(causa),
             crate::evaluador::CausaError::CanalInexistente { id } => {
                 ErrorVm::CanalInexistente { id }
@@ -1437,208 +1440,23 @@ impl MaquinaVirtual {
     }
 
     fn registrar_stdlib_b(&mut self) {
-        self.registrar_nativo(
+        for nombre in [
             "http_req_metodo",
-            std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 1 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_req_metodo".into(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    });
-                }
-                match &args[0] {
-                    Valor::ConexionHttp(a) => {
-                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
-                            url: "<conexion_http>".into(),
-                            detalle: "mutex envenenado".into(),
-                        })?;
-                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
-                            url: g.peer.clone(),
-                            detalle: "sin request".into(),
-                        })?;
-                        Ok(Valor::Texto(r.metodo.clone()))
-                    }
-                    _ => Err(ErrorVm::TipoEsperado {
-                        esperado: "conexion_http",
-                        encontrado: "otro",
-                    }),
-                }
-            }),
-        );
-        self.registrar_nativo(
             "http_req_ruta",
-            std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 1 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_req_ruta".into(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    });
-                }
-                match &args[0] {
-                    Valor::ConexionHttp(a) => {
-                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
-                            url: "<conexion_http>".into(),
-                            detalle: "mutex envenenado".into(),
-                        })?;
-                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
-                            url: g.peer.clone(),
-                            detalle: "sin request".into(),
-                        })?;
-                        Ok(Valor::Texto(r.ruta.clone()))
-                    }
-                    _ => Err(ErrorVm::TipoEsperado {
-                        esperado: "conexion_http",
-                        encontrado: "otro",
-                    }),
-                }
-            }),
-        );
-        self.registrar_nativo(
             "http_req_cuerpo",
-            std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 1 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_req_cuerpo".into(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    });
-                }
-                match &args[0] {
-                    Valor::ConexionHttp(a) => {
-                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
-                            url: "<conexion_http>".into(),
-                            detalle: "mutex envenenado".into(),
-                        })?;
-                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
-                            url: g.peer.clone(),
-                            detalle: "sin request".into(),
-                        })?;
-                        Ok(Valor::Texto(r.body.clone()))
-                    }
-                    _ => Err(ErrorVm::TipoEsperado {
-                        esperado: "conexion_http",
-                        encontrado: "otro",
-                    }),
-                }
-            }),
-        );
-        self.registrar_nativo(
             "http_req_header",
-            std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 2 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_req_header".into(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    });
-                }
-                let nombre_h = match &args[1] {
-                    Valor::Texto(s) => s.to_lowercase(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                match &args[0] {
-                    Valor::ConexionHttp(a) => {
-                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
-                            url: "<conexion_http>".into(),
-                            detalle: "mutex envenenado".into(),
-                        })?;
-                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
-                            url: g.peer.clone(),
-                            detalle: "sin request".into(),
-                        })?;
-                        for (k, v) in &r.headers {
-                            if k.to_lowercase() == nombre_h {
-                                return Ok(Valor::Texto(v.clone()));
-                            }
-                        }
-                        Ok(Valor::Nulo)
-                    }
-                    _ => Err(ErrorVm::TipoEsperado {
-                        esperado: "conexion_http",
-                        encontrado: "otro",
-                    }),
-                }
-            }),
-        );
-        self.registrar_stdlib_b1b();
-    }
-
-    fn registrar_stdlib_b1b(&mut self) {
-        self.registrar_nativo(
             "http_req_query",
-            std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 1 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_req_query".into(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    });
-                }
-                match &args[0] {
-                    Valor::ConexionHttp(a) => {
-                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
-                            url: "<conexion_http>".into(),
-                            detalle: "mutex envenenado".into(),
-                        })?;
-                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
-                            url: g.peer.clone(),
-                            detalle: "sin request".into(),
-                        })?;
-                        let q = r
-                            .ruta
-                            .split_once('?')
-                            .map(|(_, q)| q.to_string())
-                            .unwrap_or_default();
-                        Ok(Valor::Texto(q))
-                    }
-                    _ => Err(ErrorVm::TipoEsperado {
-                        esperado: "conexion_http",
-                        encontrado: "otro",
-                    }),
-                }
-            }),
-        );
-        self.registrar_nativo(
             "http_req_path",
-            std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 1 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_req_path".into(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    });
-                }
-                match &args[0] {
-                    Valor::ConexionHttp(a) => {
-                        let g = a.lock().map_err(|_| ErrorVm::ErrorDeRed {
-                            url: "<conexion_http>".into(),
-                            detalle: "mutex envenenado".into(),
-                        })?;
-                        let r = g.req.as_ref().ok_or_else(|| ErrorVm::ErrorDeRed {
-                            url: g.peer.clone(),
-                            detalle: "sin request".into(),
-                        })?;
-                        let pth = r
-                            .ruta
-                            .split_once('?')
-                            .map(|(p, _)| p.to_string())
-                            .unwrap_or_else(|| r.ruta.clone());
-                        Ok(Valor::Texto(pth))
-                    }
-                    _ => Err(ErrorVm::TipoEsperado {
-                        esperado: "conexion_http",
-                        encontrado: "otro",
-                    }),
-                }
-            }),
-        );
+        ] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| {
+                    crate::evaluador::http_req_builtin_core(&n, args)
+                        .map_err(Self::vm_err_desde_causa)
+                }),
+            );
+        }
         self.registrar_nativo(
             "longitud",
             std::sync::Arc::new(|args: &[Valor]| {
