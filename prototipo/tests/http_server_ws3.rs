@@ -78,7 +78,21 @@ fn http_raw(port: u16, req: &str) -> String {
 }
 
 fn kill_child(mut c: Child) {
-    let _ = c.kill();
+    // SIGTERM primero para dar oportunidad de flush; fallback a SIGKILL.
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("kill")
+            .args(["-TERM", &c.id().to_string()])
+            .status();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if c.try_wait().ok().flatten().is_none() {
+            let _ = c.kill();
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = c.kill();
+    }
     let _ = c.wait();
 }
 

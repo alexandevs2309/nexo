@@ -10,9 +10,14 @@ LCOV_OUT="${LCOV_OUT:-$OUT_DIR/lcov.info}"
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 
-# Causa raíz observada: profraws stale/corruptos (0 bytes o header inválido)
-# quedan en TARGET_DIR reutilizado entre corridas; limpiar antes evita mezclar
-# perfiles viejos con la instrumentación actual.
+# Causa raíz observada:
+# 1) profraws stale/corruptos (0 bytes o header inválido) en TARGET_DIR
+#    reutilizado entre corridas -> mezclar perfiles viejos con instrumentación
+#    actual rompe el merge.
+# 2) residual in-run: los tests WS3 spawnean `bsk` instrumentado y lo terminan
+#    con kill (SIGKILL) en cleanup; SIGKILL impide flush de counters LLVM y puede
+#    dejar un .profraw no vacío con header corrupto. Se mitiga con SIGTERM+wait
+#    en tests, pero se conserva exclusión+reintento como red de seguridad.
 find "$TARGET_DIR" -type f -name '*.profraw' -delete 2>/dev/null || true
 
 cd "$PROTOTIPO"
