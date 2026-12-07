@@ -2840,87 +2840,12 @@ impl MaquinaVirtual {
     /// elemento, replicando la semántica de `evaluador`.
     fn llamar_funcional(&mut self, callee: &str, args: &[Valor]) -> Result<Valor, ErrorVm> {
         self.paso()?;
-        let func_val = args[1].clone();
-        match callee {
-            "map" => match &args[0] {
-                Valor::Arreglo(v) => {
-                    let mut out = Vec::new();
-                    for item in v {
-                        let r = self.invocar_cierre(&func_val, std::slice::from_ref(item))?;
-                        out.push(r);
-                    }
-                    Ok(Valor::Arreglo(out))
-                }
-                Valor::Lista(v) => {
-                    let mut out = Vec::new();
-                    for item in v {
-                        let r = self.invocar_cierre(&func_val, std::slice::from_ref(item))?;
-                        out.push(r);
-                    }
-                    Ok(Valor::Lista(out))
-                }
-                otro => Err(ErrorVm::TipoEsperado {
-                    esperado: "arreglo o lista",
-                    encontrado: otro.nombre_tipo(),
-                }),
-            },
-            "filtrar" => match &args[0] {
-                Valor::Arreglo(v) => {
-                    let mut out = Vec::new();
-                    for item in v {
-                        let r = self.invocar_cierre(&func_val, std::slice::from_ref(item))?;
-                        match r {
-                            Valor::Logico(true) => out.push(item.clone()),
-                            Valor::Logico(false) => {}
-                            _ => {
-                                return Err(ErrorVm::TipoEsperado {
-                                    esperado: "lógico",
-                                    encontrado: r.nombre_tipo(),
-                                });
-                            }
-                        }
-                    }
-                    Ok(Valor::Arreglo(out))
-                }
-                Valor::Lista(v) => {
-                    let mut out = Vec::new();
-                    for item in v {
-                        let r = self.invocar_cierre(&func_val, std::slice::from_ref(item))?;
-                        match r {
-                            Valor::Logico(true) => out.push(item.clone()),
-                            Valor::Logico(false) => {}
-                            _ => {
-                                return Err(ErrorVm::TipoEsperado {
-                                    esperado: "lógico",
-                                    encontrado: r.nombre_tipo(),
-                                });
-                            }
-                        }
-                    }
-                    Ok(Valor::Lista(out))
-                }
-                otro => Err(ErrorVm::TipoEsperado {
-                    esperado: "arreglo o lista",
-                    encontrado: otro.nombre_tipo(),
-                }),
-            },
-            "reducir" => {
-                let mut acc = args.get(2).cloned().unwrap_or(Valor::Nulo);
-                match &args[0] {
-                    Valor::Arreglo(v) | Valor::Lista(v) => {
-                        for item in v {
-                            acc = self.invocar_cierre(&func_val, &[acc.clone(), item.clone()])?;
-                        }
-                        Ok(acc)
-                    }
-                    otro => Err(ErrorVm::TipoEsperado {
-                        esperado: "arreglo o lista",
-                        encontrado: otro.nombre_tipo(),
-                    }),
-                }
-            }
-            _ => Err(ErrorVm::FuncionNoEncontrada(callee.to_string())),
-        }
+        crate::evaluador::coleccion_funcional_core(
+            callee,
+            args,
+            |func_val, call_args| self.invocar_cierre(&func_val, &call_args),
+            Self::vm_err_desde_causa,
+        )
     }
 
     /// Invoca un `Valor` que representa función: clausura MIR (con sus capturas)

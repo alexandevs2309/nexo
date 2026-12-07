@@ -6357,168 +6357,12 @@ fn evaluar_builtin_colecciones(
     entorno: &mut Entorno,
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
-        "map" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let func_val = args[1].clone();
-            match &args[0] {
-                Valor::Arreglo(v) => {
-                    let mut out = Vec::new();
-                    for item in v {
-                        let r = entorno.llamar_por_valor(
-                            func_val.clone(),
-                            std::slice::from_ref(item),
-                            linea,
-                            columna,
-                        )?;
-                        out.push(r);
-                    }
-                    Ok(Valor::Arreglo(out))
-                }
-                Valor::Lista(v) => {
-                    let mut out = Vec::new();
-                    for item in v {
-                        let r = entorno.llamar_por_valor(
-                            func_val.clone(),
-                            std::slice::from_ref(item),
-                            linea,
-                            columna,
-                        )?;
-                        out.push(r);
-                    }
-                    Ok(Valor::Lista(out))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo o lista".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "filtrar" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let func_val = args[1].clone();
-            match &args[0] {
-                Valor::Arreglo(v) => {
-                    let mut out = Vec::new();
-                    for item in v {
-                        let r = entorno.llamar_por_valor(
-                            func_val.clone(),
-                            std::slice::from_ref(item),
-                            linea,
-                            columna,
-                        )?;
-                        match r {
-                            Valor::Logico(true) => out.push(item.clone()),
-                            Valor::Logico(false) => {}
-                            _ => {
-                                return Err(err_builtin(
-                                    CausaError::AsignacionIncompatible {
-                                        esperado: "lógico".to_string(),
-                                        obtenido: r.nombre_tipo().to_string(),
-                                    },
-                                    linea,
-                                    columna,
-                                ));
-                            }
-                        }
-                    }
-                    Ok(Valor::Arreglo(out))
-                }
-                Valor::Lista(v) => {
-                    let mut out = Vec::new();
-                    for item in v {
-                        let r = entorno.llamar_por_valor(
-                            func_val.clone(),
-                            std::slice::from_ref(item),
-                            linea,
-                            columna,
-                        )?;
-                        match r {
-                            Valor::Logico(true) => out.push(item.clone()),
-                            Valor::Logico(false) => {}
-                            _ => {
-                                return Err(err_builtin(
-                                    CausaError::AsignacionIncompatible {
-                                        esperado: "lógico".to_string(),
-                                        obtenido: r.nombre_tipo().to_string(),
-                                    },
-                                    linea,
-                                    columna,
-                                ));
-                            }
-                        }
-                    }
-                    Ok(Valor::Lista(out))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo o lista".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "reducir" => {
-            if args.len() != 3 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 3,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let func_val = args[1].clone();
-            let mut acc = args[2].clone();
-            match &args[0] {
-                Valor::Arreglo(v) | Valor::Lista(v) => {
-                    for item in v {
-                        acc = entorno.llamar_por_valor(
-                            func_val.clone(),
-                            &[acc.clone(), item.clone()],
-                            linea,
-                            columna,
-                        )?;
-                    }
-                    Ok(acc)
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo o lista".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
+        "map" | "filtrar" | "reducir" => coleccion_funcional_core(
+            nombre,
+            args,
+            |func_val, call_args| entorno.llamar_por_valor(func_val, &call_args, linea, columna),
+            |c| err_builtin(c, linea, columna),
+        ),
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
             linea,
@@ -7798,6 +7642,121 @@ fn evaluar_builtin_colecciones_mut(
             linea,
             columna,
         )),
+    }
+}
+
+#[allow(clippy::result_large_err)]
+pub(crate) fn coleccion_funcional_core<E>(
+    nombre: &str,
+    args: &[Valor],
+    mut invocar: impl FnMut(Valor, Vec<Valor>) -> Result<Valor, E>,
+    mut mk_err: impl FnMut(CausaError) -> E,
+) -> Result<Valor, E> {
+    match nombre {
+        "map" => {
+            if args.len() != 2 {
+                return Err(mk_err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                }));
+            }
+            let func_val = args[1].clone();
+            match &args[0] {
+                Valor::Arreglo(v) => {
+                    let mut out = Vec::new();
+                    for item in v {
+                        out.push(invocar(func_val.clone(), vec![item.clone()])?);
+                    }
+                    Ok(Valor::Arreglo(out))
+                }
+                Valor::Lista(v) => {
+                    let mut out = Vec::new();
+                    for item in v {
+                        out.push(invocar(func_val.clone(), vec![item.clone()])?);
+                    }
+                    Ok(Valor::Lista(out))
+                }
+                otro => Err(mk_err(CausaError::AsignacionIncompatible {
+                    esperado: "arreglo o lista".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                })),
+            }
+        }
+        "filtrar" => {
+            if args.len() != 2 {
+                return Err(mk_err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                }));
+            }
+            let func_val = args[1].clone();
+            match &args[0] {
+                Valor::Arreglo(v) => {
+                    let mut out = Vec::new();
+                    for item in v {
+                        let r = invocar(func_val.clone(), vec![item.clone()])?;
+                        match r {
+                            Valor::Logico(true) => out.push(item.clone()),
+                            Valor::Logico(false) => {}
+                            otro => {
+                                return Err(mk_err(CausaError::AsignacionIncompatible {
+                                    esperado: "lógico".to_string(),
+                                    obtenido: otro.nombre_tipo().to_string(),
+                                }));
+                            }
+                        }
+                    }
+                    Ok(Valor::Arreglo(out))
+                }
+                Valor::Lista(v) => {
+                    let mut out = Vec::new();
+                    for item in v {
+                        let r = invocar(func_val.clone(), vec![item.clone()])?;
+                        match r {
+                            Valor::Logico(true) => out.push(item.clone()),
+                            Valor::Logico(false) => {}
+                            otro => {
+                                return Err(mk_err(CausaError::AsignacionIncompatible {
+                                    esperado: "lógico".to_string(),
+                                    obtenido: otro.nombre_tipo().to_string(),
+                                }));
+                            }
+                        }
+                    }
+                    Ok(Valor::Lista(out))
+                }
+                otro => Err(mk_err(CausaError::AsignacionIncompatible {
+                    esperado: "arreglo o lista".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                })),
+            }
+        }
+        "reducir" => {
+            if args.len() != 3 {
+                return Err(mk_err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 3,
+                    obtenido: args.len(),
+                }));
+            }
+            let func_val = args[1].clone();
+            let mut acc = args[2].clone();
+            match &args[0] {
+                Valor::Arreglo(v) | Valor::Lista(v) => {
+                    for item in v {
+                        acc = invocar(func_val.clone(), vec![acc.clone(), item.clone()])?;
+                    }
+                    Ok(acc)
+                }
+                otro => Err(mk_err(CausaError::AsignacionIncompatible {
+                    esperado: "arreglo o lista".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                })),
+            }
+        }
+        _ => Err(mk_err(CausaError::VariableNoDefinida(nombre.to_string()))),
     }
 }
 
