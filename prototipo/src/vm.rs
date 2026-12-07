@@ -1909,30 +1909,9 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "ordenar",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Arreglo(v)) => {
-                    let mut n = v.clone();
-                    n.sort_by(ordenar_valor);
-                    Ok(Valor::Arreglo(n))
-                }
-                Some(Valor::Lista(v)) => {
-                    let mut n = v.clone();
-                    n.sort_by(ordenar_valor);
-                    Ok(Valor::Lista(n))
-                }
-                Some(Valor::Texto(t)) => {
-                    let mut c: Vec<char> = t.chars().collect();
-                    c.sort();
-                    Ok(Valor::Texto(c.into_iter().collect()))
-                }
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "arreglo, lista o texto".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::coleccion_util_builtin_core("ordenar", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
@@ -3964,34 +3943,6 @@ fn aplicar_unop(op: &MirUnOp, a: &Valor) -> Result<Valor, ErrorVm> {
                 derecho: "negación",
             }),
         },
-    }
-}
-
-/// Comparador homogéneo para `ordenar` (tex (texto), o numéricos en orden de conversión implícita).
-fn ordenar_valor(a: &Valor, b: &Valor) -> std::cmp::Ordering {
-    fn rango(v: &Valor) -> u8 {
-        match v {
-            Valor::Entero(_) => 0,
-            Valor::Decimal(_) => 1,
-            Valor::Real(_) => 2,
-            Valor::Logico(_) => 3,
-            Valor::Texto(_) => 4,
-            _ => 5,
-        }
-    }
-    use std::cmp::Ordering::*;
-    let ra = rango(a);
-    let rb = rango(b);
-    if ra != rb {
-        return ra.cmp(&rb);
-    }
-    match (a, b) {
-        (Valor::Entero(x), Valor::Entero(y)) => x.cmp(y),
-        (Valor::Decimal(x), Valor::Decimal(y)) => x.cmp(y),
-        (Valor::Real(x), Valor::Real(y)) => x.partial_cmp(y).unwrap_or(Equal),
-        (Valor::Logico(x), Valor::Logico(y)) => x.cmp(y),
-        (Valor::Texto(x), Valor::Texto(y)) => x.cmp(y),
-        _ => Equal,
     }
 }
 

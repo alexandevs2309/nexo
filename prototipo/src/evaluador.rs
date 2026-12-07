@@ -7891,6 +7891,46 @@ pub(crate) fn coleccion_util_builtin_core(
                 }),
             }
         }
+        "ordenar" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Arreglo(v) => {
+                    let mut n = v.clone();
+                    if !ordenar_valores(&mut n) {
+                        return Err(CausaError::AsignacionIncompatible {
+                            esperado: "valores ordenables".to_string(),
+                            obtenido: "valores no ordenables".to_string(),
+                        });
+                    }
+                    Ok(Valor::Arreglo(n))
+                }
+                Valor::Lista(v) => {
+                    let mut n = v.clone();
+                    if !ordenar_valores(&mut n) {
+                        return Err(CausaError::AsignacionIncompatible {
+                            esperado: "valores ordenables".to_string(),
+                            obtenido: "valores no ordenables".to_string(),
+                        });
+                    }
+                    Ok(Valor::Lista(n))
+                }
+                Valor::Texto(t) => {
+                    let mut c: Vec<char> = t.chars().collect();
+                    c.sort();
+                    Ok(Valor::Texto(c.into_iter().collect()))
+                }
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "arreglo, lista o texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
         _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
     }
 }
@@ -7909,60 +7949,7 @@ fn evaluar_builtin_colecciones_util(
             coleccion_util_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
         "ordenar" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Arreglo(v) => {
-                    let mut n = v.clone();
-                    if !ordenar_valores(&mut n) {
-                        return Err(err_builtin(
-                            CausaError::AsignacionIncompatible {
-                                esperado: "valores ordenables".to_string(),
-                                obtenido: "valores no ordenables".to_string(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    Ok(Valor::Arreglo(n))
-                }
-                Valor::Lista(v) => {
-                    let mut n = v.clone();
-                    if !ordenar_valores(&mut n) {
-                        return Err(err_builtin(
-                            CausaError::AsignacionIncompatible {
-                                esperado: "valores ordenables".to_string(),
-                                obtenido: "valores no ordenables".to_string(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    Ok(Valor::Lista(n))
-                }
-                Valor::Texto(t) => {
-                    let mut c: Vec<char> = t.chars().collect();
-                    c.sort();
-                    Ok(Valor::Texto(c.into_iter().collect()))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo, lista o texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
+            coleccion_util_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
