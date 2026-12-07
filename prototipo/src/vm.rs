@@ -1987,25 +1987,9 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "agregar",
-            std::sync::Arc::new(|args: &[Valor]| match args.first() {
-                Some(Valor::Arreglo(v)) => {
-                    let mut n = v.clone();
-                    n.push(args.get(1).cloned().unwrap_or(Valor::Nulo));
-                    Ok(Valor::Arreglo(n))
-                }
-                Some(Valor::Lista(v)) => {
-                    let mut n = v.clone();
-                    n.push(args.get(1).cloned().unwrap_or(Valor::Nulo));
-                    Ok(Valor::Lista(n))
-                }
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "arreglo o lista".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::coleccion_mut_builtin_core("agregar", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_stdlib_d();
@@ -2431,37 +2415,9 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "eliminar",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Arreglo(v)), Some(Valor::Entero(i))) => match (*i).try_into() {
-                    Ok(idx) if idx < v.len() => {
-                        let mut n = v.clone();
-                        n.remove(idx);
-                        Ok(Valor::Arreglo(n))
-                    }
-                    _ => Err(ErrorVm::IndiceFueraDeRango {
-                        indice: *i,
-                        tamano: v.len(),
-                    }),
-                },
-                (Some(Valor::Lista(v)), Some(Valor::Entero(i))) => match (*i).try_into() {
-                    Ok(idx) if idx < v.len() => {
-                        let mut n = v.clone();
-                        n.remove(idx);
-                        Ok(Valor::Lista(n))
-                    }
-                    _ => Err(ErrorVm::IndiceFueraDeRango {
-                        indice: *i,
-                        tamano: v.len(),
-                    }),
-                },
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "arreglo o lista, entero no negativo".to_string(),
-                    obtenido: format!(
-                        "{}, {}",
-                        args.first().map(|v| v.nombre_tipo()).unwrap_or("nada"),
-                        args.get(1).map(|v| v.nombre_tipo()).unwrap_or("nada")
-                    ),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::coleccion_mut_builtin_core("eliminar", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
     }

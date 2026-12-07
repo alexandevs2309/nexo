@@ -7737,6 +7737,74 @@ pub(crate) fn coleccion_mut_builtin_core(
                 }),
             }
         }
+        "agregar" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Arreglo(v) => {
+                    let mut n = v.clone();
+                    n.push(args[1].clone());
+                    Ok(Valor::Arreglo(n))
+                }
+                Valor::Lista(v) => {
+                    let mut n = v.clone();
+                    n.push(args[1].clone());
+                    Ok(Valor::Lista(n))
+                }
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "arreglo o lista".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "eliminar" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Arreglo(v), Valor::Entero(i)) => match (*i).try_into() {
+                    Ok(idx) if idx < v.len() => {
+                        let mut n = v.clone();
+                        n.remove(idx);
+                        Ok(Valor::Arreglo(n))
+                    }
+                    _ => Err(CausaError::IndiceFueraDeRango {
+                        indice: *i,
+                        tamano: v.len(),
+                    }),
+                },
+                (Valor::Lista(v), Valor::Entero(i)) => match (*i).try_into() {
+                    Ok(idx) if idx < v.len() => {
+                        let mut n = v.clone();
+                        n.remove(idx);
+                        Ok(Valor::Lista(n))
+                    }
+                    _ => Err(CausaError::IndiceFueraDeRango {
+                        indice: *i,
+                        tamano: v.len(),
+                    }),
+                },
+                (Valor::Arreglo(_) | Valor::Lista(_), otro) => {
+                    Err(CausaError::AsignacionIncompatible {
+                        esperado: "entero".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    })
+                }
+                (otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "arreglo o lista".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
         _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
     }
 }
@@ -7751,104 +7819,8 @@ fn evaluar_builtin_colecciones_mut(
         "posicion" => {
             coleccion_mut_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
-        "agregar" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Arreglo(v) => {
-                    let mut n = v.clone();
-                    n.push(args[1].clone());
-                    Ok(Valor::Arreglo(n))
-                }
-                Valor::Lista(v) => {
-                    let mut n = v.clone();
-                    n.push(args[1].clone());
-                    Ok(Valor::Lista(n))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo o lista".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "eliminar" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let idx = match &args[1] {
-                Valor::Entero(i) if *i >= 0 => *i as usize,
-                _ => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero no negativo".to_string(),
-                            obtenido: args[1].nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            match &args[0] {
-                Valor::Arreglo(v) => {
-                    if idx >= v.len() {
-                        return Err(err_builtin(
-                            CausaError::IndiceFueraDeRango {
-                                indice: idx as i64,
-                                tamano: v.len(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    let mut n = v.clone();
-                    n.remove(idx);
-                    Ok(Valor::Arreglo(n))
-                }
-                Valor::Lista(v) => {
-                    if idx >= v.len() {
-                        return Err(err_builtin(
-                            CausaError::IndiceFueraDeRango {
-                                indice: idx as i64,
-                                tamano: v.len(),
-                            },
-                            linea,
-                            columna,
-                        ));
-                    }
-                    let mut n = v.clone();
-                    n.remove(idx);
-                    Ok(Valor::Lista(n))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo o lista".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
+        "agregar" | "eliminar" => {
+            coleccion_mut_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
