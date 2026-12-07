@@ -6233,6 +6233,112 @@ fn evaluar_builtin_entrada(
     entrada_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
 }
 
+#[allow(clippy::result_large_err)]
+pub(crate) fn fs_builtin_core(
+    nombre: &str,
+    args: &[Valor],
+    ruta_validada: Option<&str>,
+) -> Result<Valor, CausaError> {
+    match nombre {
+        "existe_archivo" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            let ruta = match (&args[0], ruta_validada) {
+                (_, Some(r)) => r.to_string(),
+                (Valor::Texto(r), None) => r.clone(),
+                (otro, None) => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            Ok(Valor::Logico(std::path::Path::new(&ruta).exists()))
+        }
+        "leer_archivo" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            let ruta = match (&args[0], ruta_validada) {
+                (_, Some(r)) => r.to_string(),
+                (Valor::Texto(r), None) => r.clone(),
+                (otro, None) => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            match std::fs::read_to_string(&ruta) {
+                Ok(contenido) => Ok(Valor::Texto(contenido)),
+                Err(e) => {
+                    if e.kind() == std::io::ErrorKind::NotFound {
+                        Err(CausaError::ArchivoNoEncontrado { ruta })
+                    } else if e.kind() == std::io::ErrorKind::PermissionDenied {
+                        Err(CausaError::PermisosDenegados { ruta })
+                    } else {
+                        Err(CausaError::ErrorDeArchivo {
+                            ruta,
+                            detalle: e.to_string(),
+                        })
+                    }
+                }
+            }
+        }
+        "escribir_archivo" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            let contenido = match &args[1] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            let ruta = match (&args[0], ruta_validada) {
+                (_, Some(r)) => r.to_string(),
+                (Valor::Texto(r), None) => r.clone(),
+                (otro, None) => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            match std::fs::write(&ruta, contenido) {
+                Ok(()) => Ok(Valor::Nulo),
+                Err(e) => {
+                    if e.kind() == std::io::ErrorKind::PermissionDenied {
+                        Err(CausaError::PermisosDenegados { ruta })
+                    } else {
+                        Err(CausaError::ErrorDeArchivo {
+                            ruta,
+                            detalle: e.to_string(),
+                        })
+                    }
+                }
+            }
+        }
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
 fn evaluar_builtin_fs(
     nombre: &str,
     args: &[Valor],
@@ -6241,34 +6347,7 @@ fn evaluar_builtin_fs(
     entorno: &Entorno,
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
-        "existe_archivo" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Texto(ruta) => {
-                    let ruta_segura = validar_ruta_archivo(ruta, entorno, linea, columna)?;
-                    Ok(Valor::Logico(ruta_segura.exists()))
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_archivo" => {
+        "existe_archivo" | "leer_archivo" => {
             if args.len() != 1 {
                 return Err(err_builtin(
                     CausaError::FirmaInvalida {
@@ -6284,33 +6363,8 @@ fn evaluar_builtin_fs(
                 Valor::Texto(ruta) => {
                     let ruta_segura = validar_ruta_archivo(ruta, entorno, linea, columna)?;
                     let ruta_str = ruta_segura.display().to_string();
-                    match std::fs::read_to_string(&ruta_segura) {
-                        Ok(contenido) => Ok(Valor::Texto(contenido)),
-                        Err(e) => {
-                            if e.kind() == io::ErrorKind::NotFound {
-                                Err(err_builtin(
-                                    CausaError::ArchivoNoEncontrado { ruta: ruta_str },
-                                    linea,
-                                    columna,
-                                ))
-                            } else if e.kind() == io::ErrorKind::PermissionDenied {
-                                Err(err_builtin(
-                                    CausaError::PermisosDenegados { ruta: ruta_str },
-                                    linea,
-                                    columna,
-                                ))
-                            } else {
-                                Err(err_builtin(
-                                    CausaError::ErrorDeArchivo {
-                                        ruta: ruta_str,
-                                        detalle: e.to_string(),
-                                    },
-                                    linea,
-                                    columna,
-                                ))
-                            }
-                        }
-                    }
+                    fs_builtin_core(nombre, args, Some(&ruta_str))
+                        .map_err(|c| err_builtin(c, linea, columna))
                 }
                 otro => Err(err_builtin(
                     CausaError::AsignacionIncompatible {
@@ -6335,35 +6389,24 @@ fn evaluar_builtin_fs(
                 ));
             }
             match (&args[0], &args[1]) {
-                (Valor::Texto(ruta), Valor::Texto(contenido)) => {
+                (Valor::Texto(ruta), Valor::Texto(_)) => {
                     let ruta_segura = validar_ruta_archivo(ruta, entorno, linea, columna)?;
                     let ruta_str = ruta_segura.display().to_string();
-                    match std::fs::write(&ruta_segura, contenido) {
-                        Ok(()) => Ok(Valor::Nulo),
-                        Err(e) => {
-                            if e.kind() == io::ErrorKind::PermissionDenied {
-                                Err(err_builtin(
-                                    CausaError::PermisosDenegados { ruta: ruta_str },
-                                    linea,
-                                    columna,
-                                ))
-                            } else {
-                                Err(err_builtin(
-                                    CausaError::ErrorDeArchivo {
-                                        ruta: ruta_str,
-                                        detalle: e.to_string(),
-                                    },
-                                    linea,
-                                    columna,
-                                ))
-                            }
-                        }
-                    }
+                    fs_builtin_core(nombre, args, Some(&ruta_str))
+                        .map_err(|c| err_builtin(c, linea, columna))
                 }
-                _ => Err(err_builtin(
+                (Valor::Texto(_), otro) => Err(err_builtin(
                     CausaError::AsignacionIncompatible {
-                        esperado: "texto, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    },
+                    linea,
+                    columna,
+                )),
+                (otro, _) => Err(err_builtin(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
                     },
                     linea,
                     columna,

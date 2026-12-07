@@ -1666,61 +1666,16 @@ impl MaquinaVirtual {
                     .map_err(Self::vm_err_desde_causa)
             }),
         );
-        self.registrar_nativo(
-            "leer_archivo",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let ruta = match args.first() {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto (ruta)",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                std::fs::read_to_string(&ruta)
-                    .map(Valor::Texto)
-                    .map_err(|_| ErrorVm::TipoEsperado {
-                        esperado: "archivo legible",
-                        encontrado: "error de lectura",
-                    })
-            }),
-        );
-        self.registrar_nativo(
-            "escribir_archivo",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let ruta = match args.first() {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto (ruta)",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let contenido = args.get(1).map(|v| v.to_string()).unwrap_or_default();
-                std::fs::write(&ruta, contenido).map_err(|_| ErrorVm::TipoEsperado {
-                    esperado: "ruta escribible",
-                    encontrado: "error de escritura",
-                })?;
-                Ok(Valor::Nulo)
-            }),
-        );
-        self.registrar_nativo(
-            "existe_archivo",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let ruta = match args.first() {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto (ruta)",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                Ok(Valor::Logico(std::path::Path::new(&ruta).exists()))
-            }),
-        );
+        for nombre in ["leer_archivo", "escribir_archivo", "existe_archivo"] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| {
+                    crate::evaluador::fs_builtin_core(&n, args, None)
+                        .map_err(Self::vm_err_desde_causa)
+                }),
+            );
+        }
         self.registrar_nativo(
             "json_parsear",
             std::sync::Arc::new(|args: &[Valor]| {
