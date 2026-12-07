@@ -430,6 +430,23 @@ impl MaquinaVirtual {
             crate::evaluador::CausaError::IndiceTextoFueraDeRango { indice, longitud } => {
                 ErrorVm::IndiceTextoFueraDeRango { indice, longitud }
             }
+            crate::evaluador::CausaError::EntradaInvalida { esperado, obtenido } => {
+                let esperado: &'static str = match esperado.as_str() {
+                    "entero" => "entero",
+                    "decimal" => "decimal",
+                    "real" => "real",
+                    _ => "número",
+                };
+                ErrorVm::ConversionInvalido {
+                    valor: obtenido,
+                    esperado,
+                }
+            }
+            crate::evaluador::CausaError::ErrorDeArchivo { ruta, detalle } => {
+                ErrorVm::FfiInvalido(crate::ffi::CausaFfi::ErrorInvocacion {
+                    detalle: format!("{ruta}: {detalle}"),
+                })
+            }
             other => ErrorVm::AsignacionIncompatible {
                 esperado: "valor válido".to_string(),
                 obtenido: other.to_string(),
@@ -495,113 +512,16 @@ impl MaquinaVirtual {
                 Ok(Valor::Nulo)
             }),
         );
-        self.registrar_nativo(
-            "leer",
-            std::sync::Arc::new(|_args: &[Valor]| {
-                let mut entrada = String::new();
-                match std::io::stdin().lock().read_line(&mut entrada) {
-                    Ok(0) => Ok(Valor::Texto(String::new())),
-                    Ok(_) => {
-                        if entrada.ends_with('\n') {
-                            entrada.pop();
-                        }
-                        if entrada.ends_with('\r') {
-                            entrada.pop();
-                        }
-                        Ok(Valor::Texto(entrada))
-                    }
-                    Err(e) => Err(ErrorVm::FfiInvalido(
-                        crate::ffi::CausaFfi::ErrorInvocacion {
-                            detalle: format!("<stdin>: {e}"),
-                        },
-                    )),
-                }
-            }),
-        );
-        self.registrar_nativo(
-            "leer_entero",
-            std::sync::Arc::new(|_args: &[Valor]| {
-                let mut entrada = String::new();
-                std::io::stdin()
-                    .lock()
-                    .read_line(&mut entrada)
-                    .map_err(|e| {
-                        ErrorVm::FfiInvalido(crate::ffi::CausaFfi::ErrorInvocacion {
-                            detalle: format!("<stdin>: {e}"),
-                        })
-                    })?;
-                if entrada.ends_with('\n') {
-                    entrada.pop();
-                }
-                if entrada.ends_with('\r') {
-                    entrada.pop();
-                }
-                let texto = entrada.trim();
-                match texto.parse::<i64>() {
-                    Ok(v) => Ok(Valor::Entero(v)),
-                    Err(_) => Err(ErrorVm::ConversionInvalido {
-                        valor: texto.to_string(),
-                        esperado: "entero",
-                    }),
-                }
-            }),
-        );
-        self.registrar_nativo(
-            "leer_decimal",
-            std::sync::Arc::new(|_args: &[Valor]| {
-                let mut entrada = String::new();
-                std::io::stdin()
-                    .lock()
-                    .read_line(&mut entrada)
-                    .map_err(|e| {
-                        ErrorVm::FfiInvalido(crate::ffi::CausaFfi::ErrorInvocacion {
-                            detalle: format!("<stdin>: {e}"),
-                        })
-                    })?;
-                if entrada.ends_with('\n') {
-                    entrada.pop();
-                }
-                if entrada.ends_with('\r') {
-                    entrada.pop();
-                }
-                let texto = entrada.trim();
-                match Valor::decimal_desde_lexema(texto) {
-                    Ok(v) => Ok(v),
-                    Err(_) => Err(ErrorVm::ConversionInvalido {
-                        valor: texto.to_string(),
-                        esperado: "decimal",
-                    }),
-                }
-            }),
-        );
-        self.registrar_nativo(
-            "leer_real",
-            std::sync::Arc::new(|_args: &[Valor]| {
-                let mut entrada = String::new();
-                std::io::stdin()
-                    .lock()
-                    .read_line(&mut entrada)
-                    .map_err(|e| {
-                        ErrorVm::FfiInvalido(crate::ffi::CausaFfi::ErrorInvocacion {
-                            detalle: format!("<stdin>: {e}"),
-                        })
-                    })?;
-                if entrada.ends_with('\n') {
-                    entrada.pop();
-                }
-                if entrada.ends_with('\r') {
-                    entrada.pop();
-                }
-                let texto = entrada.trim();
-                match texto.parse::<f64>() {
-                    Ok(v) => Ok(Valor::Real(v)),
-                    Err(_) => Err(ErrorVm::ConversionInvalido {
-                        valor: texto.to_string(),
-                        esperado: "real",
-                    }),
-                }
-            }),
-        );
+        for nombre in ["leer", "leer_entero", "leer_decimal", "leer_real"] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| {
+                    crate::evaluador::entrada_builtin_core(&n, args)
+                        .map_err(Self::vm_err_desde_causa)
+                }),
+            );
+        }
         for nombre in ["ahora", "fecha_actual", "formatear_fecha"] {
             let n = nombre.to_string();
             self.registrar_nativo(

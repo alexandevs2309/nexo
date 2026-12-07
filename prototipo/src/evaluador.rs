@@ -6168,179 +6168,69 @@ fn evaluar_builtin_concurrencia(
     }
 }
 
+#[allow(clippy::result_large_err)]
+pub(crate) fn entrada_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
+    if !args.is_empty() {
+        return Err(CausaError::FirmaInvalida {
+            funcion: nombre.to_string(),
+            esperado: 0,
+            obtenido: args.len(),
+        });
+    }
+    let mut entrada = String::new();
+    std::io::stdin()
+        .lock()
+        .read_line(&mut entrada)
+        .map_err(|e| CausaError::ErrorDeArchivo {
+            ruta: "<stdin>".to_string(),
+            detalle: e.to_string(),
+        })?;
+    if entrada.ends_with('\n') {
+        entrada.pop();
+    }
+    if entrada.ends_with('\r') {
+        entrada.pop();
+    }
+    match nombre {
+        "leer" => Ok(Valor::Texto(entrada)),
+        "leer_entero" => {
+            let texto = entrada.trim();
+            texto
+                .parse::<i64>()
+                .map(Valor::Entero)
+                .map_err(|_| CausaError::EntradaInvalida {
+                    esperado: "entero".to_string(),
+                    obtenido: entrada,
+                })
+        }
+        "leer_decimal" => {
+            let texto = entrada.trim();
+            Valor::decimal_desde_lexema(texto).map_err(|_| CausaError::EntradaInvalida {
+                esperado: "decimal".to_string(),
+                obtenido: entrada,
+            })
+        }
+        "leer_real" => {
+            let texto = entrada.trim();
+            texto
+                .parse::<f64>()
+                .map(Valor::Real)
+                .map_err(|_| CausaError::EntradaInvalida {
+                    esperado: "real".to_string(),
+                    obtenido: entrada,
+                })
+        }
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
 fn evaluar_builtin_entrada(
     nombre: &str,
     args: &[Valor],
     linea: usize,
     columna: usize,
 ) -> Result<Valor, ErrorEjecucion> {
-    match nombre {
-        "leer" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let mut entrada = String::new();
-            match io::stdin().lock().read_line(&mut entrada) {
-                Ok(0) => Ok(Valor::Texto(String::new())),
-                Ok(_) => {
-                    if entrada.ends_with('\n') {
-                        entrada.pop();
-                    }
-                    if entrada.ends_with('\r') {
-                        entrada.pop();
-                    }
-                    Ok(Valor::Texto(entrada))
-                }
-                Err(e) => Err(err_builtin(
-                    CausaError::ErrorDeArchivo {
-                        ruta: "<stdin>".to_string(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_entero" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let mut entrada = String::new();
-            io::stdin().lock().read_line(&mut entrada).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorDeArchivo {
-                        ruta: "<stdin>".to_string(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            if entrada.ends_with('\n') {
-                entrada.pop();
-            }
-            if entrada.ends_with('\r') {
-                entrada.pop();
-            }
-            let texto = entrada.trim();
-            match texto.parse::<i64>() {
-                Ok(v) => Ok(Valor::Entero(v)),
-                Err(_) => Err(err_builtin(
-                    CausaError::EntradaInvalida {
-                        esperado: "entero".to_string(),
-                        obtenido: entrada,
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_decimal" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let mut entrada = String::new();
-            io::stdin().lock().read_line(&mut entrada).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorDeArchivo {
-                        ruta: "<stdin>".to_string(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            if entrada.ends_with('\n') {
-                entrada.pop();
-            }
-            if entrada.ends_with('\r') {
-                entrada.pop();
-            }
-            let texto = entrada.trim();
-            match Valor::decimal_desde_lexema(texto) {
-                Ok(v) => Ok(v),
-                Err(_) => Err(err_builtin(
-                    CausaError::EntradaInvalida {
-                        esperado: "decimal".to_string(),
-                        obtenido: entrada,
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_real" => {
-            if !args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 0,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let mut entrada = String::new();
-            io::stdin().lock().read_line(&mut entrada).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorDeArchivo {
-                        ruta: "<stdin>".to_string(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            if entrada.ends_with('\n') {
-                entrada.pop();
-            }
-            if entrada.ends_with('\r') {
-                entrada.pop();
-            }
-            let texto = entrada.trim();
-            match texto.parse::<f64>() {
-                Ok(v) => Ok(Valor::Real(v)),
-                Err(_) => Err(err_builtin(
-                    CausaError::EntradaInvalida {
-                        esperado: "real".to_string(),
-                        obtenido: entrada,
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        _ => Err(err_builtin(
-            CausaError::VariableNoDefinida(nombre.to_string()),
-            linea,
-            columna,
-        )),
-    }
+    entrada_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
 }
 
 fn evaluar_builtin_fs(
