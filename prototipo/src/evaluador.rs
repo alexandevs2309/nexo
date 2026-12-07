@@ -7836,6 +7836,31 @@ pub(crate) fn coleccion_util_builtin_core(
     args: &[Valor],
 ) -> Result<Valor, CausaError> {
     match nombre {
+        "contiene" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Arreglo(v) | Valor::Lista(v) => Ok(Valor::Logico(
+                    v.iter().any(|x| valores_iguales(x, &args[1])),
+                )),
+                Valor::Texto(t) => match &args[1] {
+                    Valor::Texto(sub) => Ok(Valor::Logico(t.contains(sub))),
+                    otro => Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    }),
+                },
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "arreglo, lista o texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
         "invertir" => {
             if args.len() != 1 {
                 return Err(CausaError::FirmaInvalida {
@@ -7878,41 +7903,7 @@ fn evaluar_builtin_colecciones_util(
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
         "contiene" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Arreglo(v) | Valor::Lista(v) => Ok(Valor::Logico(
-                    v.iter().any(|x| valores_iguales(x, &args[1])),
-                )),
-                Valor::Texto(t) => match &args[1] {
-                    Valor::Texto(sub) => Ok(Valor::Logico(t.contains(sub))),
-                    _ => Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: args[1].nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    )),
-                },
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "arreglo, lista o texto".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
+            coleccion_util_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
         "invertir" => {
             coleccion_util_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))

@@ -1661,25 +1661,9 @@ impl MaquinaVirtual {
         );
         self.registrar_nativo(
             "contiene",
-            std::sync::Arc::new(|args: &[Valor]| match (args.first(), args.get(1)) {
-                (Some(Valor::Arreglo(v)) | Some(Valor::Lista(v)), Some(buscado)) => {
-                    Ok(Valor::Logico(v.iter().any(|x| x == buscado)))
-                }
-                (Some(Valor::Texto(s)), Some(Valor::Texto(sub))) => {
-                    Ok(Valor::Logico(s.contains(sub.as_str())))
-                }
-                (Some(Valor::Texto(_)), otro) => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "texto".to_string(),
-                    obtenido: otro.map(|v| v.nombre_tipo()).unwrap_or("nada").to_string(),
-                }),
-                _ => Err(ErrorVm::AsignacionIncompatible {
-                    esperado: "arreglo, lista o texto".to_string(),
-                    obtenido: args
-                        .first()
-                        .map(|v| v.nombre_tipo())
-                        .unwrap_or("nada")
-                        .to_string(),
-                }),
+            std::sync::Arc::new(|args: &[Valor]| {
+                crate::evaluador::coleccion_util_builtin_core("contiene", args)
+                    .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
