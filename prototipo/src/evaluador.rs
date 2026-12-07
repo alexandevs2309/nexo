@@ -7807,6 +7807,88 @@ fn evaluar_builtin_colecciones_util(
 }
 
 #[allow(clippy::result_large_err)]
+pub(crate) fn http_enviar_respuesta_core(
+    conn_val: &Valor,
+    status: u16,
+    resp_headers: Vec<(String, String)>,
+    body: String,
+) -> Result<Valor, CausaError> {
+    let arc = match conn_val {
+        Valor::ConexionHttp(a) => std::sync::Arc::clone(a),
+        otro => {
+            return Err(CausaError::AsignacionIncompatible {
+                esperado: "conexion_http".into(),
+                obtenido: otro.nombre_tipo().to_string(),
+            });
+        }
+    };
+    let mut conn = arc.lock().map_err(|_| CausaError::ErrorDeRed {
+        url: "<conexion_http>".into(),
+        detalle: "mutex envenenado".into(),
+    })?;
+    if conn.respondida {
+        return Err(CausaError::ErrorDeRed {
+            url: conn.peer.clone(),
+            detalle: "conexión ya respondida".into(),
+        });
+    }
+    let reason = match status {
+        200 => "OK",
+        201 => "Created",
+        400 => "Bad Request",
+        404 => "Not Found",
+        500 => "Internal Server Error",
+        _ => "OK",
+    };
+    let mut resp = format!("HTTP/1.1 {} {}\r\n", status, reason);
+    let has_ct = resp_headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
+    let has_cl = resp_headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("content-length"));
+    let wants_close = resp_headers
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close"));
+    let keep_alive = conn.keep_alive && !wants_close;
+    if !has_ct {
+        resp.push_str("Content-Type: text/plain; charset=utf-8\r\n");
+    }
+    if !has_cl {
+        resp.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    if keep_alive {
+        resp.push_str("Connection: keep-alive\r\n");
+    } else {
+        resp.push_str("Connection: close\r\n");
+    }
+    for (k, v) in &resp_headers {
+        resp.push_str(&format!("{}: {}\r\n", k, v));
+    }
+    resp.push_str("\r\n");
+    resp.push_str(&body);
+    use std::io::Write;
+    conn.stream
+        .write_all(resp.as_bytes())
+        .map_err(|e| CausaError::ErrorDeRed {
+            url: conn.peer.clone(),
+            detalle: e.to_string(),
+        })?;
+    conn.stream.flush().ok();
+    conn.respondida = true;
+    conn.keep_alive = keep_alive;
+    http_metric_inc_responses();
+    http_metric_inc_status(status, body.len() as u64);
+    eprintln!(
+        "[basilisco-http] response status={} bytes={} peer={}",
+        status,
+        body.len(),
+        conn.peer
+    );
+    Ok(Valor::Nulo)
+}
+
+#[allow(clippy::result_large_err)]
 pub(crate) fn http_req_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
     let esperado = if nombre == "http_req_header" { 2 } else { 1 };
     if args.len() != esperado {
@@ -8244,87 +8326,8 @@ fn evaluar_builtin_http_respuesta(
                     })?
                 }
             };
-            let mut conn = arc.lock().map_err(|_| {
-                err_builtin(
-                    CausaError::ErrorDeRed {
-                        url: "<conexion_http>".into(),
-                        detalle: "mutex envenenado".into(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            if conn.respondida {
-                return Err(err_builtin(
-                    CausaError::ErrorDeRed {
-                        url: conn.peer.clone(),
-                        detalle: "conexión ya respondida".into(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let reason = match status {
-                200 => "OK",
-                201 => "Created",
-                400 => "Bad Request",
-                404 => "Not Found",
-                500 => "Internal Server Error",
-                _ => "OK",
-            };
-            let mut resp = format!("HTTP/1.1 {} {}\r\n", status, reason);
-            let has_ct = resp_headers
-                .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
-            let has_cl = resp_headers
-                .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("content-length"));
-            let _wants_close = resp_headers.iter().any(|(k, v)| {
-                k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
-            });
-            let wants_close = resp_headers.iter().any(|(k, v)| {
-                k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
-            });
-            let keep_alive = conn.keep_alive && !wants_close;
-            if !has_ct {
-                resp.push_str("Content-Type: text/plain; charset=utf-8\r\n");
-            }
-            if !has_cl {
-                resp.push_str(&format!("Content-Length: {}\r\n", body.len()));
-            }
-            if keep_alive {
-                resp.push_str("Connection: keep-alive\r\n");
-            } else {
-                resp.push_str("Connection: close\r\n");
-            }
-            for (k, v) in &resp_headers {
-                resp.push_str(&format!("{}: {}\r\n", k, v));
-            }
-            resp.push_str("\r\n");
-            resp.push_str(&body);
-            use std::io::Write;
-            conn.stream.write_all(resp.as_bytes()).map_err(|e| {
-                err_builtin(
-                    CausaError::ErrorDeRed {
-                        url: conn.peer.clone(),
-                        detalle: e.to_string(),
-                    },
-                    linea,
-                    columna,
-                )
-            })?;
-            conn.stream.flush().ok();
-            conn.respondida = true;
-            conn.keep_alive = keep_alive;
-            HTTP_RESPONSES_TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            http_metric_inc_status(status, body.len() as u64);
-            eprintln!(
-                "[basilisco-http] response status={} bytes={} peer={}",
-                status,
-                body.len(),
-                conn.peer
-            );
-            Ok(Valor::Nulo)
+            http_enviar_respuesta_core(&Valor::ConexionHttp(arc), status, resp_headers, body)
+                .map_err(|c| err_builtin(c, linea, columna))
         }
         "http_responder_archivo" => {
             if args.len() != 4 {

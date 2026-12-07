@@ -33,6 +33,9 @@ if [ $rc -ne 0 ]; then
   bad=$(grep -oE '/[^ ]+\.profraw' "$OUT_DIR/report.err" | head -n1 || true)
   if [ -n "$bad" ] && [ -f "$bad" ]; then
     echo "WARN: excluyendo profraw corrupto: $bad" >&2
+    mkdir -p "$OUT_DIR/bad-profraw"
+    cp -f "$bad" "$OUT_DIR/bad-profraw/" || true
+    ls -lh "$bad" >&2 || true
     rm -f "$bad"
     # Reintento único tras excluir profraw corrupto residual.
     report

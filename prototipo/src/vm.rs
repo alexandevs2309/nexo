@@ -973,73 +973,13 @@ impl MaquinaVirtual {
                         })?
                     }
                 };
-                let mut conn = arc.lock().map_err(|_| ErrorVm::ErrorDeRed {
-                    url: "<conexion_http>".into(),
-                    detalle: "mutex envenenado".into(),
-                })?;
-                if conn.respondida {
-                    return Err(ErrorVm::ErrorDeRed {
-                        url: conn.peer.clone(),
-                        detalle: "conexión ya respondida".into(),
-                    });
-                }
-                let reason = match status {
-                    200 => "OK",
-                    201 => "Created",
-                    400 => "Bad Request",
-                    404 => "Not Found",
-                    500 => "Internal Server Error",
-                    _ => "OK",
-                };
-                let mut resp = format!("HTTP/1.1 {} {}\r\n", status, reason);
-                let has_ct = resp_headers
-                    .iter()
-                    .any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
-                let has_cl = resp_headers
-                    .iter()
-                    .any(|(k, _)| k.eq_ignore_ascii_case("content-length"));
-                let _wants_close = resp_headers.iter().any(|(k, v)| {
-                    k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
-                });
-                let wants_close = resp_headers.iter().any(|(k, v)| {
-                    k.eq_ignore_ascii_case("connection") && v.eq_ignore_ascii_case("close")
-                });
-                let keep_alive = conn.keep_alive && !wants_close;
-                if !has_ct {
-                    resp.push_str("Content-Type: text/plain; charset=utf-8\r\n");
-                }
-                if !has_cl {
-                    resp.push_str(&format!("Content-Length: {}\r\n", body.len()));
-                }
-                if keep_alive {
-                    resp.push_str("Connection: keep-alive\r\n");
-                } else {
-                    resp.push_str("Connection: close\r\n");
-                }
-                for (k, v) in &resp_headers {
-                    resp.push_str(&format!("{}: {}\r\n", k, v));
-                }
-                resp.push_str("\r\n");
-                resp.push_str(&body);
-                use std::io::Write;
-                conn.stream
-                    .write_all(resp.as_bytes())
-                    .map_err(|e| ErrorVm::ErrorDeRed {
-                        url: conn.peer.clone(),
-                        detalle: e.to_string(),
-                    })?;
-                conn.stream.flush().ok();
-                conn.respondida = true;
-                conn.keep_alive = keep_alive;
-                crate::evaluador::http_metric_inc_responses();
-                crate::evaluador::http_metric_inc_status(status, body.len() as u64);
-                eprintln!(
-                    "[basilisco-http] response status={} bytes={} peer={}",
+                crate::evaluador::http_enviar_respuesta_core(
+                    &Valor::ConexionHttp(arc),
                     status,
-                    body.len(),
-                    conn.peer
-                );
-                Ok(Valor::Nulo)
+                    resp_headers,
+                    body,
+                )
+                .map_err(Self::vm_err_desde_causa)
             }),
         );
         self.registrar_nativo(
