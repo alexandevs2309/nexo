@@ -448,6 +448,13 @@ impl MaquinaVirtual {
                 })
             }
             crate::evaluador::CausaError::FFIInvalido { causa } => ErrorVm::FfiInvalido(causa),
+            crate::evaluador::CausaError::CanalInexistente { id } => {
+                ErrorVm::CanalInexistente { id }
+            }
+            crate::evaluador::CausaError::CanalCerrado { id } => ErrorVm::CanalCerrado { id },
+            crate::evaluador::CausaError::CanalCerradoVacio { id } => {
+                ErrorVm::CanalCerradoVacio { id }
+            }
             other => ErrorVm::AsignacionIncompatible {
                 esperado: "valor válido".to_string(),
                 obtenido: other.to_string(),
@@ -2166,104 +2173,15 @@ impl MaquinaVirtual {
                 }),
             );
         }
-        self.registrar_nativo(
-            "crear_canal",
-            std::sync::Arc::new(|_args: &[Valor]| {
-                let reg = crate::evaluador::canales_actual();
-                let mut canales = reg.lock().unwrap_or_else(|e| e.into_inner());
-                let id = canales.len();
-                canales.push(crate::evaluador::crear_canal_nuevo());
-                Ok(Valor::Entero(id as i64))
-            }),
-        );
-        self.registrar_nativo(
-            "enviar",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let id = match args.first() {
-                    Some(Valor::Entero(v)) => *v as usize,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero (id de canal)",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let valor = args.get(1).cloned().unwrap_or(Valor::Nulo);
-                let reg = crate::evaluador::canales_actual();
-                let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
-                if id >= canales.len() {
-                    return Err(ErrorVm::CanalInexistente { id });
-                }
-                let canal = std::sync::Arc::clone(&canales[id]);
-                drop(canales);
-                let (lock, cv) = &*canal;
-                let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
-                if estado.cerrado {
-                    return Err(ErrorVm::CanalCerrado { id });
-                }
-                estado.buffer.push(valor);
-                cv.notify_one();
-                Ok(Valor::Nulo)
-            }),
-        );
-        self.registrar_nativo(
-            "recibir",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let id = match args.first() {
-                    Some(Valor::Entero(v)) => *v as usize,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero (id de canal)",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let reg = crate::evaluador::canales_actual();
-                let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
-                if id >= canales.len() {
-                    return Err(ErrorVm::CanalInexistente { id });
-                }
-                let canal = std::sync::Arc::clone(&canales[id]);
-                drop(canales);
-                let (lock, cv) = &*canal;
-                let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
-                loop {
-                    if !estado.buffer.is_empty() {
-                        return Ok(estado.buffer.remove(0));
-                    }
-                    if estado.cerrado {
-                        return Err(ErrorVm::CanalCerradoVacio { id });
-                    }
-                    estado = cv.wait(estado).unwrap();
-                }
-            }),
-        );
-        self.registrar_nativo(
-            "cerrar_canal",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let id = match args.first() {
-                    Some(Valor::Entero(v)) => *v as usize,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero (id de canal)",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let reg = crate::evaluador::canales_actual();
-                let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
-                if id >= canales.len() {
-                    return Err(ErrorVm::CanalInexistente { id });
-                }
-                let canal = std::sync::Arc::clone(&canales[id]);
-                drop(canales);
-                let (lock, cv) = &*canal;
-                let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
-                estado.cerrado = true;
-                cv.notify_all();
-                Ok(Valor::Nulo)
-            }),
-        );
+        for nombre in ["crear_canal", "enviar", "recibir", "cerrar_canal"] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| {
+                    crate::evaluador::canal_builtin_core(&n, args).map_err(Self::vm_err_desde_causa)
+                }),
+            );
+        }
         self.registrar_nativo(
             "eliminar",
             std::sync::Arc::new(|args: &[Valor]| {

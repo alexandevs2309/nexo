@@ -5840,6 +5840,120 @@ fn evaluar_builtin_ffi(
     ffi_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
 }
 
+#[allow(clippy::result_large_err)]
+pub(crate) fn canal_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
+    match nombre {
+        "crear_canal" => {
+            let reg = canales_actual();
+            let mut canales = reg.lock().unwrap_or_else(|e| e.into_inner());
+            let id = canales.len();
+            canales.push(crear_canal_nuevo());
+            Ok(Valor::Entero(id as i64))
+        }
+        "enviar" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            let id = match &args[0] {
+                Valor::Entero(v) => *v as usize,
+                otro => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "entero (id de canal)".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            let valor = args[1].clone();
+            let reg = canales_actual();
+            let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
+            if id >= canales.len() {
+                return Err(CausaError::CanalInexistente { id });
+            }
+            let canal = std::sync::Arc::clone(&canales[id]);
+            drop(canales);
+            let (lock, cv) = &*canal;
+            let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
+            if estado.cerrado {
+                return Err(CausaError::CanalCerrado { id });
+            }
+            estado.buffer.push(valor);
+            cv.notify_one();
+            Ok(Valor::Nulo)
+        }
+        "recibir" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            let id = match &args[0] {
+                Valor::Entero(v) => *v as usize,
+                otro => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "entero (id de canal)".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            let reg = canales_actual();
+            let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
+            if id >= canales.len() {
+                return Err(CausaError::CanalInexistente { id });
+            }
+            let canal = std::sync::Arc::clone(&canales[id]);
+            drop(canales);
+            let (lock, cv) = &*canal;
+            let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                if !estado.buffer.is_empty() {
+                    return Ok(estado.buffer.remove(0));
+                }
+                if estado.cerrado {
+                    return Err(CausaError::CanalCerradoVacio { id });
+                }
+                estado = cv.wait(estado).unwrap();
+            }
+        }
+        "cerrar_canal" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            let id = match &args[0] {
+                Valor::Entero(v) => *v as usize,
+                otro => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "entero (id de canal)".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            let reg = canales_actual();
+            let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
+            if id >= canales.len() {
+                return Err(CausaError::CanalInexistente { id });
+            }
+            let canal = std::sync::Arc::clone(&canales[id]);
+            drop(canales);
+            let (lock, cv) = &*canal;
+            let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
+            estado.cerrado = true;
+            cv.notify_all();
+            Ok(Valor::Nulo)
+        }
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
 fn evaluar_builtin_concurrencia(
     nombre: &str,
     args: &[Valor],
@@ -5971,152 +6085,8 @@ fn evaluar_builtin_concurrencia(
                 )),
             }
         }
-        "crear_canal" => {
-            let reg = canales_actual();
-            let mut canales = reg.lock().unwrap_or_else(|e| e.into_inner());
-            let id = canales.len();
-            canales.push(crear_canal_nuevo());
-            Ok(Valor::Entero(id as i64))
-        }
-        "enviar" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let id = match &args[0] {
-                Valor::Entero(v) => *v as usize,
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero (id de canal)".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let valor = args[1].clone();
-            let reg = canales_actual();
-            let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
-            if id >= canales.len() {
-                return Err(err_builtin(
-                    CausaError::CanalInexistente { id },
-                    linea,
-                    columna,
-                ));
-            }
-            let canal = Arc::clone(&canales[id]);
-            drop(canales);
-            let (lock, cv) = &*canal;
-            let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
-            if estado.cerrado {
-                return Err(err_builtin(CausaError::CanalCerrado { id }, linea, columna));
-            }
-            estado.buffer.push(valor);
-            cv.notify_one();
-            Ok(Valor::Nulo)
-        }
-        "recibir" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let id = match &args[0] {
-                Valor::Entero(v) => *v as usize,
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero (id de canal)".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let reg = canales_actual();
-            let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
-            if id >= canales.len() {
-                return Err(err_builtin(
-                    CausaError::CanalInexistente { id },
-                    linea,
-                    columna,
-                ));
-            }
-            let canal = Arc::clone(&canales[id]);
-            drop(canales);
-            let (lock, cv) = &*canal;
-            let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
-            loop {
-                if !estado.buffer.is_empty() {
-                    return Ok(estado.buffer.remove(0));
-                }
-                if estado.cerrado {
-                    return Err(err_builtin(
-                        CausaError::CanalCerradoVacio { id },
-                        linea,
-                        columna,
-                    ));
-                }
-                estado = cv.wait(estado).unwrap();
-            }
-        }
-        "cerrar_canal" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let id = match &args[0] {
-                Valor::Entero(v) => *v as usize,
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero (id de canal)".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
-            let reg = canales_actual();
-            let canales = reg.lock().unwrap_or_else(|e| e.into_inner());
-            if id >= canales.len() {
-                return Err(err_builtin(
-                    CausaError::CanalInexistente { id },
-                    linea,
-                    columna,
-                ));
-            }
-            let canal = Arc::clone(&canales[id]);
-            drop(canales);
-            let (lock, cv) = &*canal;
-            let mut estado = lock.lock().unwrap_or_else(|e| e.into_inner());
-            estado.cerrado = true;
-            cv.notify_all();
-            Ok(Valor::Nulo)
+        "crear_canal" | "enviar" | "recibir" | "cerrar_canal" => {
+            canal_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
