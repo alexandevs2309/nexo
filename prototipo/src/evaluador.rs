@@ -9,8 +9,8 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::fs::{File, OpenOptions};
-use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
+use std::fs;
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::thread;
@@ -19,7 +19,6 @@ use crate::cargador::{CargadorModulos, SimbodoExportado};
 use crate::parser::{Expresion, Sentencia, TipoAnotacion};
 use crate::valor::{FACTOR_ESCALA, MotivoAritmetico, Valor};
 use crate::{Lexer, Parser};
-use std::fs;
 
 /// Causa tipada de un error de ejecución (ADR-0005 §1.6 y ADR-0006 §1.5, ampliada ADR-0007).
 #[derive(Debug, Clone, PartialEq)]
@@ -7097,6 +7096,294 @@ fn evaluar_builtin_tiempo(
     tiempo_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
 }
 
+#[allow(clippy::result_large_err)]
+pub(crate) fn archivo_abrir_core(ruta: &str, modo: &str) -> Result<Valor, CausaError> {
+    let file_result = match modo {
+        "leer" => std::fs::File::open(ruta),
+        "escribir" => std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(ruta),
+        "agregar" => std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(ruta),
+        _ => {
+            return Err(CausaError::ErrorDeArchivo {
+                ruta: ruta.to_string(),
+                detalle: format!("modo inválido: {modo}"),
+            });
+        }
+    };
+    let archivo = match file_result {
+        Ok(f) => f,
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                return Err(CausaError::ArchivoNoEncontrado {
+                    ruta: ruta.to_string(),
+                });
+            }
+            if e.kind() == std::io::ErrorKind::PermissionDenied {
+                return Err(CausaError::PermisosDenegados {
+                    ruta: ruta.to_string(),
+                });
+            }
+            return Err(CausaError::ErrorDeArchivo {
+                ruta: ruta.to_string(),
+                detalle: e.to_string(),
+            });
+        }
+    };
+    let (lector, escritor) = match modo {
+        "leer" => (Some(std::io::BufReader::new(archivo)), None),
+        "escribir" | "agregar" => (None, Some(std::io::BufWriter::new(archivo))),
+        _ => (None, None),
+    };
+    Ok(Valor::Archivo(std::sync::Arc::new(std::sync::Mutex::new(
+        crate::valor::ArchivoInterno {
+            ruta: ruta.to_string(),
+            modo: modo.to_string(),
+            cerrado: false,
+            lector,
+            escritor,
+        },
+    ))))
+}
+
+#[allow(clippy::result_large_err)]
+pub(crate) fn archivo_handle_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
+    match nombre {
+        "leer_linea" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Archivo(arc) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(CausaError::ArchivoYaCerrado);
+                    }
+                    let ruta = guard.ruta.clone();
+                    let lector =
+                        guard
+                            .lector
+                            .as_mut()
+                            .ok_or_else(|| CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: "archivo no abierto en modo lectura".to_string(),
+                            })?;
+                    let mut linea_texto = String::new();
+                    match std::io::BufRead::read_line(lector, &mut linea_texto) {
+                        Ok(0) => Ok(Valor::Texto(String::new())),
+                        Ok(_) => {
+                            if linea_texto.ends_with('\n') {
+                                linea_texto.pop();
+                            }
+                            if linea_texto.ends_with('\r') {
+                                linea_texto.pop();
+                            }
+                            Ok(Valor::Texto(linea_texto))
+                        }
+                        Err(e) => Err(CausaError::ErrorDeArchivo {
+                            ruta,
+                            detalle: e.to_string(),
+                        }),
+                    }
+                }
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "archivo".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "leer_todo" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Archivo(arc) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(CausaError::ArchivoYaCerrado);
+                    }
+                    let ruta = guard.ruta.clone();
+                    let lector =
+                        guard
+                            .lector
+                            .as_mut()
+                            .ok_or_else(|| CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: "archivo no abierto en modo lectura".to_string(),
+                            })?;
+                    let mut contenido = String::new();
+                    std::io::Read::read_to_string(lector, &mut contenido).map_err(|e| {
+                        CausaError::ErrorDeArchivo {
+                            ruta,
+                            detalle: e.to_string(),
+                        }
+                    })?;
+                    Ok(Valor::Texto(contenido))
+                }
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "archivo".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "escribir" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Archivo(arc), Valor::Texto(t)) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(CausaError::ArchivoYaCerrado);
+                    }
+                    let ruta = guard.ruta.clone();
+                    let escritor =
+                        guard
+                            .escritor
+                            .as_mut()
+                            .ok_or_else(|| CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: "archivo no abierto en modo escritura".to_string(),
+                            })?;
+                    std::io::Write::write_all(escritor, t.as_bytes()).map_err(|e| {
+                        CausaError::ErrorDeArchivo {
+                            ruta,
+                            detalle: e.to_string(),
+                        }
+                    })?;
+                    Ok(Valor::Nulo)
+                }
+                (Valor::Archivo(_), otro) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+                (otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "archivo".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "escribir_linea" => {
+            if args.len() != 2 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 2,
+                    obtenido: args.len(),
+                });
+            }
+            match (&args[0], &args[1]) {
+                (Valor::Archivo(arc), Valor::Texto(t)) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(CausaError::ArchivoYaCerrado);
+                    }
+                    let ruta = guard.ruta.clone();
+                    let escritor =
+                        guard
+                            .escritor
+                            .as_mut()
+                            .ok_or_else(|| CausaError::ErrorDeArchivo {
+                                ruta: ruta.clone(),
+                                detalle: "archivo no abierto en modo escritura".to_string(),
+                            })?;
+                    std::io::Write::write_all(escritor, t.as_bytes())
+                        .and_then(|_| std::io::Write::write_all(escritor, b"\n"))
+                        .map_err(|e| CausaError::ErrorDeArchivo {
+                            ruta,
+                            detalle: e.to_string(),
+                        })?;
+                    Ok(Valor::Nulo)
+                }
+                (Valor::Archivo(_), otro) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "texto".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+                (otro, _) => Err(CausaError::AsignacionIncompatible {
+                    esperado: "archivo".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "cerrar" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Archivo(arc) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(w) = guard.escritor.as_mut() {
+                        let _ = std::io::Write::flush(w);
+                    }
+                    guard.cerrado = true;
+                    guard.lector = None;
+                    guard.escritor = None;
+                    Ok(Valor::Nulo)
+                }
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "archivo".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        "fin_de_archivo" => {
+            if args.len() != 1 {
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
+            }
+            match &args[0] {
+                Valor::Archivo(arc) => {
+                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
+                    if guard.cerrado {
+                        return Err(CausaError::ArchivoYaCerrado);
+                    }
+                    let ruta = guard.ruta.clone();
+                    match guard.lector.as_mut() {
+                        Some(lector) => {
+                            let buf = std::io::BufRead::fill_buf(lector).map_err(|e| {
+                                CausaError::ErrorDeArchivo {
+                                    ruta,
+                                    detalle: e.to_string(),
+                                }
+                            })?;
+                            Ok(Valor::Logico(buf.is_empty()))
+                        }
+                        None => Ok(Valor::Logico(false)),
+                    }
+                }
+                otro => Err(CausaError::AsignacionIncompatible {
+                    esperado: "archivo".to_string(),
+                    obtenido: otro.nombre_tipo().to_string(),
+                }),
+            }
+        }
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
 fn evaluar_builtin_archivos(
     nombre: &str,
     args: &[Valor],
@@ -7119,76 +7406,10 @@ fn evaluar_builtin_archivos(
             }
             match (&args[0], &args[1]) {
                 (Valor::Texto(ruta), Valor::Texto(modo)) => {
-                    // D1-A: unificar política de rutas con validar_ruta_archivo.
                     let ruta_segura = validar_ruta_archivo(ruta, entorno, linea, columna)?;
                     let ruta_segura_str = ruta_segura.display().to_string();
-                    let file_result = match modo.as_str() {
-                        "leer" => File::open(&ruta_segura),
-                        "escribir" => OpenOptions::new()
-                            .write(true)
-                            .create(true)
-                            .truncate(true)
-                            .open(&ruta_segura),
-                        "agregar" => OpenOptions::new()
-                            .append(true)
-                            .create(true)
-                            .open(&ruta_segura),
-                        _ => {
-                            return Err(err_builtin(
-                                CausaError::ErrorDeArchivo {
-                                    ruta: ruta_segura_str.clone(),
-                                    detalle: format!("modo inválido: {modo}"),
-                                },
-                                linea,
-                                columna,
-                            ));
-                        }
-                    };
-                    let archivo = match file_result {
-                        Ok(f) => f,
-                        Err(e) => {
-                            if e.kind() == io::ErrorKind::NotFound {
-                                return Err(err_builtin(
-                                    CausaError::ArchivoNoEncontrado {
-                                        ruta: ruta_segura_str.clone(),
-                                    },
-                                    linea,
-                                    columna,
-                                ));
-                            }
-                            if e.kind() == io::ErrorKind::PermissionDenied {
-                                return Err(err_builtin(
-                                    CausaError::PermisosDenegados {
-                                        ruta: ruta_segura_str.clone(),
-                                    },
-                                    linea,
-                                    columna,
-                                ));
-                            }
-                            return Err(err_builtin(
-                                CausaError::ErrorDeArchivo {
-                                    ruta: ruta_segura_str.clone(),
-                                    detalle: e.to_string(),
-                                },
-                                linea,
-                                columna,
-                            ));
-                        }
-                    };
-                    let (lector, escritor) = match modo.as_str() {
-                        "leer" => (Some(BufReader::new(archivo)), None),
-                        "escribir" | "agregar" => (None, Some(BufWriter::new(archivo))),
-                        _ => (None, None),
-                    };
-                    Ok(Valor::Archivo(std::sync::Arc::new(std::sync::Mutex::new(
-                        crate::valor::ArchivoInterno {
-                            ruta: ruta_segura_str,
-                            modo: modo.clone(),
-                            cerrado: false,
-                            lector,
-                            escritor,
-                        },
-                    ))))
+                    archivo_abrir_core(&ruta_segura_str, modo)
+                        .map_err(|c| err_builtin(c, linea, columna))
                 }
                 _ => Err(err_builtin(
                     CausaError::AsignacionIncompatible {
@@ -7200,296 +7421,9 @@ fn evaluar_builtin_archivos(
                 )),
             }
         }
-        "leer_linea" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Archivo(arc) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    let lector = guard.lector.as_mut().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: "archivo no abierto en modo lectura".to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let mut linea_texto = String::new();
-                    match lector.read_line(&mut linea_texto) {
-                        Ok(0) => Ok(Valor::Texto(String::new())),
-                        Ok(_) => {
-                            if linea_texto.ends_with('\n') {
-                                linea_texto.pop();
-                            }
-                            if linea_texto.ends_with('\r') {
-                                linea_texto.pop();
-                            }
-                            Ok(Valor::Texto(linea_texto))
-                        }
-                        Err(e) => Err(err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: e.to_string(),
-                            },
-                            linea,
-                            columna,
-                        )),
-                    }
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "leer_todo" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Archivo(arc) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    let lector = guard.lector.as_mut().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: "archivo no abierto en modo lectura".to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    let mut contenido = String::new();
-                    match lector.read_to_string(&mut contenido) {
-                        Ok(_) => Ok(Valor::Texto(contenido)),
-                        Err(e) => Err(err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: e.to_string(),
-                            },
-                            linea,
-                            columna,
-                        )),
-                    }
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "escribir" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Archivo(arc), Valor::Texto(t)) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    let escritor = guard.escritor.as_mut().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: "archivo no abierto en modo escritura".to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    escritor.write_all(t.as_bytes()).map_err(|e| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: e.to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    Ok(Valor::Nulo)
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "escribir_linea" => {
-            if args.len() != 2 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match (&args[0], &args[1]) {
-                (Valor::Archivo(arc), Valor::Texto(t)) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    let escritor = guard.escritor.as_mut().ok_or_else(|| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: "archivo no abierto en modo escritura".to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    writeln!(escritor, "{t}").map_err(|e| {
-                        err_builtin(
-                            CausaError::ErrorDeArchivo {
-                                ruta: ruta.clone(),
-                                detalle: e.to_string(),
-                            },
-                            linea,
-                            columna,
-                        )
-                    })?;
-                    Ok(Valor::Nulo)
-                }
-                _ => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo, texto".to_string(),
-                        obtenido: args[0].nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "cerrar" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Archivo(arc) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    guard.cerrado = true;
-                    guard.lector = None;
-                    guard.escritor = None;
-                    Ok(Valor::Nulo)
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
-        }
-        "fin_de_archivo" => {
-            if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            match &args[0] {
-                Valor::Archivo(arc) => {
-                    let mut guard = arc.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.cerrado {
-                        return Err(err_builtin(CausaError::ArchivoYaCerrado, linea, columna));
-                    }
-                    let ruta = guard.ruta.clone();
-                    match guard.lector.as_mut() {
-                        Some(lector) => {
-                            let buf = lector.fill_buf().map_err(|e| {
-                                err_builtin(
-                                    CausaError::ErrorDeArchivo {
-                                        ruta: ruta.clone(),
-                                        detalle: e.to_string(),
-                                    },
-                                    linea,
-                                    columna,
-                                )
-                            })?;
-                            Ok(Valor::Logico(buf.is_empty()))
-                        }
-                        None => Ok(Valor::Logico(false)),
-                    }
-                }
-                otro => Err(err_builtin(
-                    CausaError::AsignacionIncompatible {
-                        esperado: "archivo".to_string(),
-                        obtenido: otro.nombre_tipo().to_string(),
-                    },
-                    linea,
-                    columna,
-                )),
-            }
+        "leer_linea" | "leer_todo" | "escribir" | "escribir_linea" | "cerrar"
+        | "fin_de_archivo" => {
+            archivo_handle_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
