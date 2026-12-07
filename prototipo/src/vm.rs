@@ -447,6 +447,7 @@ impl MaquinaVirtual {
                     detalle: format!("{ruta}: {detalle}"),
                 })
             }
+            crate::evaluador::CausaError::FFIInvalido { causa } => ErrorVm::FfiInvalido(causa),
             other => ErrorVm::AsignacionIncompatible {
                 esperado: "valor válido".to_string(),
                 obtenido: other.to_string(),
@@ -2156,83 +2157,15 @@ impl MaquinaVirtual {
                 }),
             }),
         );
-        self.registrar_nativo(
-            "cargar_ffi",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let ruta = match args.first() {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let id = crate::ffi::cargar_libreria(&ruta).map_err(ErrorVm::FfiInvalido)?;
-                Ok(Valor::Entero(id))
-            }),
-        );
-        self.registrar_nativo(
-            "descargar_ffi",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let id = match args.first() {
-                    Some(Valor::Entero(v)) => *v,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                crate::ffi::descargar_libreria(id).map_err(ErrorVm::FfiInvalido)?;
-                Ok(Valor::Nulo)
-            }),
-        );
-        self.registrar_nativo(
-            "llamar_ffi",
-            std::sync::Arc::new(|args: &[Valor]| {
-                let id = match args.first() {
-                    Some(Valor::Entero(v)) => *v,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let simbodo = match args.get(1) {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let argumentos = match args.get(2) {
-                    Some(Valor::Lista(xs)) | Some(Valor::Arreglo(xs)) => xs.clone(),
-                    Some(Valor::Nulo) => Vec::new(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "lista",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let retorno = match args.get(3) {
-                    Some(Valor::Texto(s)) => s.clone(),
-                    None => "entero".to_string(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                crate::ffi::llamar_funcion(id, &simbodo, &argumentos, &retorno)
-                    .map_err(ErrorVm::FfiInvalido)
-            }),
-        );
+        for nombre in ["cargar_ffi", "descargar_ffi", "llamar_ffi"] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| {
+                    crate::evaluador::ffi_builtin_core(&n, args).map_err(Self::vm_err_desde_causa)
+                }),
+            );
+        }
         self.registrar_nativo(
             "crear_canal",
             std::sync::Arc::new(|_args: &[Valor]| {

@@ -5730,156 +5730,114 @@ fn evaluar_builtin_json(
     json_builtin_core(nombre, args).map_err(|causa| err_builtin(causa, linea, columna))
 }
 
-fn evaluar_builtin_ffi(
-    nombre: &str,
-    args: &[Valor],
-    linea: usize,
-    columna: usize,
-) -> Result<Valor, ErrorEjecucion> {
+#[allow(clippy::result_large_err)]
+pub(crate) fn ffi_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
     match nombre {
         "cargar_ffi" => {
             if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
             }
             let ruta = match &args[0] {
                 Valor::Texto(s) => s.clone(),
                 otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
                 }
             };
-            let id = crate::ffi::cargar_libreria(&ruta)
-                .map_err(|causa| err_builtin(CausaError::FFIInvalido { causa }, linea, columna))?;
-            Ok(Valor::Entero(id))
+            crate::ffi::cargar_libreria(&ruta)
+                .map(Valor::Entero)
+                .map_err(|causa| CausaError::FFIInvalido { causa })
         }
         "descargar_ffi" => {
             if args.len() != 1 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 1,
+                    obtenido: args.len(),
+                });
             }
             let id = match &args[0] {
                 Valor::Entero(v) => *v,
                 otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "entero".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
                 }
             };
             crate::ffi::descargar_libreria(id)
-                .map_err(|causa| err_builtin(CausaError::FFIInvalido { causa }, linea, columna))?;
-            Ok(Valor::Nulo)
+                .map(|_| Valor::Nulo)
+                .map_err(|causa| CausaError::FFIInvalido { causa })
         }
         "llamar_ffi" => {
-            // Firmas válidas:
-            //   llamar_ffi(id, "símbolo", [argumentos])
-            //   llamar_ffi(id, "símbolo", [argumentos], "tipo de retorno")
             if args.len() != 3 && args.len() != 4 {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 4,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
+                return Err(CausaError::FirmaInvalida {
+                    funcion: nombre.to_string(),
+                    esperado: 4,
+                    obtenido: args.len(),
+                });
             }
             let id = match &args[0] {
                 Valor::Entero(v) => *v,
                 otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "entero (id de biblioteca)".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "entero (id de biblioteca)".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
                 }
             };
             let simbolo = match &args[1] {
                 Valor::Texto(s) => s.clone(),
                 otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto (símbolo)".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "texto (símbolo)".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
                 }
             };
             let argumentos = match &args[2] {
                 Valor::Lista(xs) | Valor::Arreglo(xs) => xs.clone(),
                 Valor::Nulo => Vec::new(),
                 otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "lista (argumentos)".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "lista (argumentos)".to_string(),
+                        obtenido: otro.nombre_tipo().to_string(),
+                    });
                 }
             };
             let retorno = if args.len() == 4 {
                 match &args[3] {
                     Valor::Texto(s) => s.clone(),
                     otro => {
-                        return Err(err_builtin(
-                            CausaError::AsignacionIncompatible {
-                                esperado: "texto (tipo de retorno)".to_string(),
-                                obtenido: otro.nombre_tipo().to_string(),
-                            },
-                            linea,
-                            columna,
-                        ));
+                        return Err(CausaError::AsignacionIncompatible {
+                            esperado: "texto (tipo de retorno)".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        });
                     }
                 }
             } else {
                 "entero".to_string()
             };
-
-            let resultado = crate::ffi::llamar_funcion(id, &simbolo, &argumentos, &retorno)
-                .map_err(|causa| err_builtin(CausaError::FFIInvalido { causa }, linea, columna))?;
-            Ok(resultado)
+            crate::ffi::llamar_funcion(id, &simbolo, &argumentos, &retorno)
+                .map_err(|causa| CausaError::FFIInvalido { causa })
         }
-
-        // ---------------------------------------------------------------- JSON
-        _ => Err(err_builtin(
-            CausaError::VariableNoDefinida(nombre.to_string()),
-            linea,
-            columna,
-        )),
+        _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
     }
+}
+
+fn evaluar_builtin_ffi(
+    nombre: &str,
+    args: &[Valor],
+    linea: usize,
+    columna: usize,
+) -> Result<Valor, ErrorEjecucion> {
+    ffi_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
 }
 
 fn evaluar_builtin_concurrencia(
