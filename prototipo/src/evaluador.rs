@@ -5954,6 +5954,35 @@ pub(crate) fn canal_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, 
     }
 }
 
+#[allow(clippy::result_large_err)]
+pub(crate) fn iniciar_tarea_args(args: &[Valor]) -> Result<(String, Vec<Valor>), CausaError> {
+    if args.is_empty() {
+        return Err(CausaError::FirmaInvalida {
+            funcion: "iniciar_tarea".to_string(),
+            esperado: 1,
+            obtenido: 0,
+        });
+    }
+    let func_name = match &args[0] {
+        Valor::Texto(s) => s.clone(),
+        otro => {
+            return Err(CausaError::AsignacionIncompatible {
+                esperado: "texto".to_string(),
+                obtenido: otro.nombre_tipo().to_string(),
+            });
+        }
+    };
+    Ok((func_name, args[1..].to_vec()))
+}
+
+pub(crate) fn registrar_tarea(handle: std::thread::JoinHandle<Result<Valor, String>>) -> i64 {
+    let reg_tareas = tareas_actual();
+    let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
+    let id = tareas.len();
+    tareas.push(Some(handle));
+    id as i64
+}
+
 pub(crate) fn esperar_tarea_core<E>(
     args: &[Valor],
     mut mk_err: impl FnMut(CausaError) -> E,
@@ -6004,30 +6033,8 @@ fn evaluar_builtin_concurrencia(
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
         "iniciar_tarea" => {
-            if args.is_empty() {
-                return Err(err_builtin(
-                    CausaError::FirmaInvalida {
-                        funcion: nombre.to_string(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    },
-                    linea,
-                    columna,
-                ));
-            }
-            let func_name = match &args[0] {
-                Valor::Texto(s) => s.clone(),
-                otro => {
-                    return Err(err_builtin(
-                        CausaError::AsignacionIncompatible {
-                            esperado: "texto".to_string(),
-                            obtenido: otro.nombre_tipo().to_string(),
-                        },
-                        linea,
-                        columna,
-                    ));
-                }
-            };
+            let (func_name, tarea_args) =
+                iniciar_tarea_args(args).map_err(|c| err_builtin(c, linea, columna))?;
             if !entorno.funciones.contains_key(&func_name) {
                 return Err(err_builtin(
                     CausaError::TareaFuncionNoEncontrada { nombre: func_name },
@@ -6038,7 +6045,6 @@ fn evaluar_builtin_concurrencia(
             let env_clone = entorno.clone();
             let canales_ctx = canales_actual();
             let tareas_ctx = tareas_actual();
-            let tarea_args: Vec<Valor> = args[1..].to_vec();
             let handle = thread::spawn(move || {
                 instalar_registros(canales_ctx, tareas_ctx);
                 let mut env = env_clone;
@@ -6059,11 +6065,7 @@ fn evaluar_builtin_concurrencia(
                 };
                 evaluar_con(&expr, &mut env).map_err(|e| e.to_string())
             });
-            let reg_tareas = tareas_actual();
-            let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
-            let id = tareas.len();
-            tareas.push(Some(handle));
-            Ok(Valor::Entero(id as i64))
+            Ok(Valor::Entero(registrar_tarea(handle)))
         }
         "esperar_tarea" => esperar_tarea_core(args, |c| err_builtin(c, linea, columna)),
         "crear_canal" | "enviar" | "recibir" | "cerrar_canal" => {

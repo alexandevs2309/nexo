@@ -2905,11 +2905,7 @@ impl MaquinaVirtual {
                 .map(|v| v.unwrap_or(Valor::Nulo))
                 .map_err(|e| e.to_string())
         });
-        let reg_tareas = crate::evaluador::tareas_actual();
-        let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
-        let id = tareas.len();
-        tareas.push(Some(handle));
-        Ok(Valor::Entero(id as i64))
+        Ok(Valor::Entero(crate::evaluador::registrar_tarea(handle)))
     }
 
     /// `http_servir(srv, handler, timeout_ms?, max_workers?)`: loop de accept con pool acotado.
