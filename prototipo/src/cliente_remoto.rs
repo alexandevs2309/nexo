@@ -401,8 +401,8 @@ pub fn extraer_bpk(bytes: &[u8], destino: &Path) -> Result<PathBuf, String> {
             if relative.is_empty() {
                 continue;
             }
-            let out_path = out_dir.join(relative);
             let out_dir_canon = std::fs::canonicalize(&out_dir).unwrap_or_else(|_| out_dir.clone());
+            let out_path = out_dir_canon.join(relative);
             let out_path_norm = if out_path.exists() {
                 std::fs::canonicalize(&out_path).unwrap_or(out_path.clone())
             } else {
@@ -423,7 +423,7 @@ pub fn extraer_bpk(bytes: &[u8], destino: &Path) -> Result<PathBuf, String> {
             }
             let mut anc = out_path.parent().map(Path::to_path_buf);
             while let Some(a) = anc {
-                if a == out_dir {
+                if a == out_dir || a == out_dir_canon {
                     break;
                 }
                 if let Ok(meta) = std::fs::symlink_metadata(&a) {
