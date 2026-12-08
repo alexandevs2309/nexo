@@ -13,6 +13,9 @@ on:
         description: 'Release tag (used when upload_release=true)'
         required: false
         default: 'v0.8.1'
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
@@ -114,17 +117,19 @@ jobs:
           if-no-files-found: error
 
       - name: Upload to GitHub Release
-        if: ${{ inputs.upload_release == 'true' }}
+        if: ${{ github.event_name == 'push' || inputs.upload_release == 'true' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ inputs.tag }}" "${{ steps.pkg.outputs.asset }}" "${{ steps.pkg.outputs.sha }}" --repo "${{ github.repository }}" --clobber
+          TAG="${{ inputs.tag || github.ref_name }}"
+          gh release upload "$TAG" "${{ steps.pkg.outputs.asset }}" "${{ steps.pkg.outputs.sha }}" --repo "${{ github.repository }}" --clobber
 
       - name: Upload deb to GitHub Release
-        if: ${{ inputs.upload_release == 'true' && matrix.target_label == 'linux-arm64' }}
+        if: ${{ (github.event_name == 'push' || inputs.upload_release == 'true') && matrix.target_label == 'linux-arm64' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ inputs.tag }}" "${{ steps.deb.outputs.deb }}" "${{ steps.deb.outputs.deb_sha }}" --repo "${{ github.repository }}" --clobber
+          TAG="${{ inputs.tag || github.ref_name }}"
+          gh release upload "$TAG" "${{ steps.deb.outputs.deb }}" "${{ steps.deb.outputs.deb_sha }}" --repo "${{ github.repository }}" --clobber

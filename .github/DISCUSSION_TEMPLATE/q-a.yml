@@ -1,0 +1,12 @@
+title: "[Pregunta] "
+labels: []
+body:
+  - type: textarea
+    attributes:
+      label: Pregunta
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Contexto
+      description: Versión, OS, ejemplo de código, etc.

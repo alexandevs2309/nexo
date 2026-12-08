@@ -1,0 +1,40 @@
+name: Bug report
+description: Reporta un problema reproducible
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción
+      description: ¿Qué pasó?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Pasos para reproducir
+      description: Pasos mínimos, comando o archivo .bsk
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Resultado actual / logs
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión
+      placeholder: "bsk --version"
+  - type: input
+    id: os
+    attributes:
+      label: Sistema operativo / arquitectura
+      placeholder: "Windows 11 x64 / Ubuntu 24.04 ARM64 / macOS Apple Silicon"
