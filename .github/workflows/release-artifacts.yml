@@ -33,6 +33,10 @@ jobs:
             name: macos-arm64
             target_label: macos-arm64
             shell: bash
+          - os: macos-13
+            name: macos-x64
+            target_label: macos-x64
+            shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -63,6 +67,33 @@ jobs:
           echo "sha=dist/${NAME}.tar.gz.sha256" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
 
+      - name: Build .deb (Linux ARM64)
+        id: deb
+        if: ${{ matrix.target_label == 'linux-arm64' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=${{ steps.pkg.outputs.version }}
+          ARCH=arm64
+          PKGDIR="dist/deb/basilisco_${VERSION}_${ARCH}"
+          mkdir -p "${PKGDIR}/DEBIAN" "${PKGDIR}/usr/local/bin"
+          cp prototipo/target/release/bsk "${PKGDIR}/usr/local/bin/bsk"
+          cp prototipo/target/release/basilisco "${PKGDIR}/usr/local/bin/basilisco"
+          cat > "${PKGDIR}/DEBIAN/control" <<EOF
+          Package: basilisco
+          Version: ${VERSION}
+          Section: utils
+          Priority: optional
+          Architecture: ${ARCH}
+          Maintainer: Basilisco <noreply@example.com>
+          Description: Basilisco programming language CLI
+          EOF
+          sed -i 's/^          //' "${PKGDIR}/DEBIAN/control"
+          dpkg-deb --build "${PKGDIR}" "dist/basilisco_${VERSION}_${ARCH}.deb"
+          (cd dist && sha256sum "basilisco_${VERSION}_${ARCH}.deb" > "basilisco_${VERSION}_${ARCH}.deb.sha256")
+          echo "deb=dist/basilisco_${VERSION}_${ARCH}.deb" >> "$GITHUB_OUTPUT"
+          echo "deb_sha=dist/basilisco_${VERSION}_${ARCH}.deb.sha256" >> "$GITHUB_OUTPUT"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -72,6 +103,16 @@ jobs:
             ${{ steps.pkg.outputs.sha }}
           if-no-files-found: error
 
+      - name: Upload deb artifact (Linux ARM64)
+        if: ${{ matrix.target_label == 'linux-arm64' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.name }}-deb
+          path: |
+            ${{ steps.deb.outputs.deb }}
+            ${{ steps.deb.outputs.deb_sha }}
+          if-no-files-found: error
+
       - name: Upload to GitHub Release
         if: ${{ inputs.upload_release == 'true' }}
         shell: bash
@@ -79,3 +120,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "${{ inputs.tag }}" "${{ steps.pkg.outputs.asset }}" "${{ steps.pkg.outputs.sha }}" --repo "${{ github.repository }}" --clobber
+
+      - name: Upload deb to GitHub Release
+        if: ${{ inputs.upload_release == 'true' && matrix.target_label == 'linux-arm64' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ inputs.tag }}" "${{ steps.deb.outputs.deb }}" "${{ steps.deb.outputs.deb_sha }}" --repo "${{ github.repository }}" --clobber
