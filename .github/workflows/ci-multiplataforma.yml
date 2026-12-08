@@ -1,4 +1,4 @@
-name: CI Multiplataforma (prep)
+name: CI Multiplataforma
 
 on:
   workflow_dispatch:
@@ -6,9 +6,12 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  build-smoke:
-    name: build-smoke-${{ matrix.os }}
+  build-test:
+    name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -16,10 +19,29 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Build
-        run: cargo build --manifest-path prototipo/Cargo.toml --bin bsk
-      - name: Smoke
+      - name: Instalar Rust (estable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Registrar plataforma y toolchain
+        shell: bash
+        run: |
+          rustc -Vv
+          cargo -V
+          echo "RUNNER_OS=$RUNNER_OS RUNNER_ARCH=$RUNNER_ARCH"
+      - name: Comprobar formato
+        run: cargo fmt --check
+        working-directory: prototipo
+      - name: Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+        working-directory: prototipo
+      - name: Compilar
+        run: cargo build --bins --verbose
+        working-directory: prototipo
+      - name: Ejecutar pruebas
+        run: cargo test --workspace --verbose
+        working-directory: prototipo
+      - name: Smoke binario
         run: cargo run --manifest-path prototipo/Cargo.toml --bin bsk -- version
       - name: Web demo smoke (Linux)
         if: runner.os == 'Linux'
