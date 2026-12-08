@@ -33,7 +33,7 @@ jobs:
             name: macos-arm64
             target_label: macos-arm64
             shell: bash
-          - os: macos-13
+          - os: macos-15-intel
             name: macos-x64
             target_label: macos-x64
             shell: bash
