@@ -1,0 +1,39 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="Basilisco"
+    Manufacturer="Basilisco"
+    Version="$(var.Version)"
+    UpgradeCode="137c5492-3bcc-500d-b3b9-aa78a9112255"
+    Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Basilisco is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Basilisco" />
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="Basilisco" Level="1">
+      <Component Directory="INSTALLFOLDER">
+        <File Id="BskExe" Source="$(var.BskExe)" KeyPath="yes" />
+      </Component>
+      <Component Directory="INSTALLFOLDER" Id="PathComponent" Guid="7afb91fc-1cad-5601-bf76-68271083d850">
+        <Environment
+          Id="PathEnv"
+          Name="PATH"
+          Value="[INSTALLFOLDER]"
+          Permanent="no"
+          Part="last"
+          Action="set"
+          System="yes" />
+        <RegistryValue
+          Root="HKLM"
+          Key="Software\Basilisco"
+          Name="PathSet"
+          Type="integer"
+          Value="1"
+          KeyPath="yes" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

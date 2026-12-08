@@ -1,0 +1,54 @@
+name: Build Windows MSI
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  msi:
+    name: windows-msi
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Rust (estable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release (bsk.exe)
+        shell: pwsh
+        run: cargo build --release --manifest-path prototipo/Cargo.toml --bin bsk
+
+      - name: Detectar version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (cargo metadata --manifest-path prototipo/Cargo.toml --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if (-not $v) { throw "No se pudo detectar version" }
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+          echo "Version: $v"
+
+      - name: Instalar WiX
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix
+          echo "$env:USERPROFILE\.dotnet\tools" >> $env:GITHUB_PATH
+
+      - name: Build MSI
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          $exe = (Resolve-Path "prototipo/target/release/bsk.exe").Path
+          wix build packaging/windows/basilisco.wxs -d Version=$version -d BskExe="$exe" -o "basilisco-$version-windows-x64.msi"
+          Get-Item "basilisco-$version-windows-x64.msi"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: basilisco-windows-msi
+          path: basilisco-*-windows-x64.msi
+          if-no-files-found: error
