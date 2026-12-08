@@ -1,0 +1,81 @@
+name: Build Release Artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_release:
+        description: 'Upload artifacts to GitHub Release tag'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
+      tag:
+        description: 'Release tag (used when upload_release=true)'
+        required: false
+        default: 'v0.8.1'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            name: linux-arm64
+            target_label: linux-arm64
+            shell: bash
+          - os: macos-latest
+            name: macos-arm64
+            target_label: macos-arm64
+            shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Rust (estable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release
+        shell: bash
+        run: cargo build --release --manifest-path prototipo/Cargo.toml --bin bsk --bin basilisco
+
+      - name: Empaquetar tar.gz
+        id: pkg
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(cargo metadata --manifest-path prototipo/Cargo.toml --no-deps --format-version 1 | python3 -c "import sys,json; print(json.load(sys.stdin)['packages'][0]['version'])")
+          NAME="basilisco-${VERSION}-${{ matrix.target_label }}"
+          mkdir -p "dist/${NAME}"
+          cp prototipo/target/release/bsk "dist/${NAME}/bsk"
+          cp prototipo/target/release/basilisco "dist/${NAME}/basilisco"
+          cp README.md "dist/${NAME}/README.md" || true
+          cp scripts/install.sh "dist/${NAME}/install.sh" || true
+          chmod +x "dist/${NAME}/bsk" "dist/${NAME}/basilisco" "dist/${NAME}/install.sh" 2>/dev/null || true
+          (cd dist && tar -czf "${NAME}.tar.gz" "${NAME}")
+          (cd dist && sha256sum "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256" 2>/dev/null || shasum -a 256 "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "asset=dist/${NAME}.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "sha=dist/${NAME}.tar.gz.sha256" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: |
+            ${{ steps.pkg.outputs.asset }}
+            ${{ steps.pkg.outputs.sha }}
+          if-no-files-found: error
+
+      - name: Upload to GitHub Release
+        if: ${{ inputs.upload_release == 'true' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ inputs.tag }}" "${{ steps.pkg.outputs.asset }}" "${{ steps.pkg.outputs.sha }}" --repo "${{ github.repository }}" --clobber
