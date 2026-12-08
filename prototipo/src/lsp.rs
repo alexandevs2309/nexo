@@ -1397,7 +1397,18 @@ fn uri_a_ruta(uri: &str) -> Option<std::path::PathBuf> {
         }
     }
     let decoded = String::from_utf8(bytes).ok()?;
-    Some(std::path::PathBuf::from(decoded))
+    // file:///C:/x -> C:/x (Windows drive form)
+    let path = if decoded.len() >= 3 {
+        let b = decoded.as_bytes();
+        if b[0] == b'/' && b[2] == b':' && b[1].is_ascii_alphabetic() {
+            decoded[1..].to_string()
+        } else {
+            decoded
+        }
+    } else {
+        decoded
+    };
+    Some(std::path::PathBuf::from(path))
 }
 
 fn ruta_a_uri(ruta: &str) -> String {
@@ -1407,10 +1418,19 @@ fn ruta_a_uri(ruta: &str) -> String {
     let p = std::path::Path::new(ruta);
     let abs = if p.is_absolute() {
         p.to_path_buf()
+    } else if ruta.starts_with('/') || ruta.starts_with('\\') {
+        // Preserve URI-like absolute paths (e.g. /r.bsk from file:///r.bsk)
+        // to keep round-trips stable across platforms.
+        p.to_path_buf()
     } else {
         std::env::current_dir().unwrap_or_default().join(p)
     };
-    format!("file://{}", abs.to_string_lossy())
+    let s = abs.to_string_lossy().replace('\\', "/");
+    if s.starts_with('/') {
+        format!("file://{s}")
+    } else {
+        format!("file:///{s}")
+    }
 }
 
 fn uri_def_sem(def: &crate::semantico::DefinicionSemantica, uri_actual: &str) -> String {
