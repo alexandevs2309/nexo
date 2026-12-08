@@ -689,7 +689,7 @@ fn diff_ahora_positivo() {
 #[test]
 fn diff_http_get_local() {
     use std::io::{Read, Write};
-    use std::net::TcpListener;
+    use std::net::{Shutdown, TcpListener};
     use std::thread;
     use std::time::{Duration, Instant};
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -700,6 +700,8 @@ fn diff_http_get_local() {
         let limite = Instant::now() + Duration::from_secs(10);
         while servidos < 2 && Instant::now() < limite {
             if let Ok((mut stream, _)) = listener.accept() {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
                 let mut buf = [0u8; 4096];
                 let _ = stream.read(&mut buf);
                 let body = "hola http";
@@ -708,9 +710,16 @@ fn diff_http_get_local() {
                     body.len(),
                     body
                 );
-                let _ = stream.write_all(resp.as_bytes());
-                let _ = stream.flush();
-                servidos += 1;
+                let ok = stream
+                    .write_all(resp.as_bytes())
+                    .and_then(|_| stream.flush())
+                    .is_ok();
+                let _ = stream.shutdown(Shutdown::Write);
+                // Give the client a moment to read before the socket drops (Windows).
+                thread::sleep(Duration::from_millis(20));
+                if ok {
+                    servidos += 1;
+                }
             } else {
                 thread::sleep(Duration::from_millis(10));
             }
