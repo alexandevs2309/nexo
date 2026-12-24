@@ -1,6 +1,6 @@
 # BASILISCO
 
-**Estado del código:** el manifiesto `prototipo/Cargo.toml` declara la versión `0.8.0`. BASILISCO 0.8.0 está publicada en crates.io y tiene release en GitHub; verifica siempre el estado de publicación/certificación antes de anunciar disponibilidad por plataforma o canal. La implementación en Rust de `prototipo/` incluye lexer, parser, evaluador/Tree-Walk, HIR/MIR, VM, optimizador, formateador, CLI, módulos/proyectos y gestión de dependencias. La ejecución normal utiliza la VM (MIR) por defecto, con fallback al Tree-Walk (`--motor=arbol`). `analizar` integra validaciones léxicas, sintácticas y el análisis semántico disponible. Incluye backends experimentales nativo/WASM con cobertura limitada. El código se distribuye bajo Apache License 2.0 conforme a `LICENSE`. **Nexo** queda como nombre histórico; la identidad del lenguaje es **BASILISCO**.
+**Estado del código:** el manifiesto `prototipo/Cargo.toml` declara la versión `0.8.1`. Existen tag y GitHub release `v0.8.1`; crates.io mantiene `0.8.0` como última versión publicada. Verifica siempre el estado de publicación/certificación antes de anunciar disponibilidad por plataforma o canal. La implementación en Rust de `prototipo/` incluye lexer, parser, evaluador/Tree-Walk, HIR/MIR, VM, optimizador, formateador, CLI, módulos/proyectos y gestión de dependencias. La ejecución normal utiliza la VM (MIR) por defecto, con fallback al Tree-Walk (`--motor=arbol`). `analizar` integra validaciones léxicas, sintácticas y el análisis semántico disponible. Incluye backends experimentales nativo/WASM con cobertura limitada. El código se distribuye bajo Apache License 2.0 conforme a `LICENSE`. **Nexo** queda como nombre histórico; la identidad del lenguaje es **BASILISCO**.
 
 > BASILISCO es un **lenguaje y toolchain en desarrollo (0.x)**. No es un prototipo desechable ni un producto 1.x estable: tiene releases públicas y piezas implementadas, pero también cobertura, certificación y garantías limitadas por versión/área.
 
@@ -46,7 +46,7 @@ Visión y requisitos; sintaxis y gramática; semántica; tipos; memoria; funcion
 Los ejemplos ejecutables actuales están en `prototipo/examples/*.bsk`; los de `ejemplos/` son conceptuales. Consulta el [registro de brechas](10-especificacion/registro-de-brechas.md) y el [plan de migración de convenciones](08-plan/migracion-convenciones-basilisco.md) para prioridades, estado y criterios de aceptación.
 
 ## Estado de publicación
-- **Versión del manifiesto:** `prototipo/Cargo.toml` declara `0.8.0`.
-- **Publicación:** BASILISCO 0.8.0 está publicada en crates.io y tiene release en GitHub. Verifica siempre assets, checksums y notas de la release antes de anunciar canales de instalación.
-- **Distribución:** binario Linux x86_64 verificado por smoke test en v0.8.0; macOS/Windows/Linux ARM64 sin binario certificado/publicado en esa release. Instalar desde fuente/crates.io requiere Rust.
+- **Versión del manifiesto:** `prototipo/Cargo.toml` declara `0.8.1`.
+- **Publicación:** crates.io mantiene `0.8.0` como última versión publicada; GitHub tiene release `v0.8.1` publicada (tag `v0.8.1`, 14 assets). Verifica siempre assets, checksums y notas de la release antes de anunciar canales de instalación.
+- **Distribución:** la release `v0.8.1` incluye assets para Linux x86_64/ARM64, macOS x64/ARM64 y Windows x64 (MSI preview). La instalación limpia verificada se limita a Linux x86_64; no se declara certificación multiplataforma ni MSI. Instalar desde fuente/crates.io requiere Rust.
 - **Gobernanza/estado de fases:** la fuente autoritativa es `DEVELOPMENT_STATE.md` (no modificar sin decisión explícita). Consulte también `ROADMAP_MASTER.md` y `docs/reports/` para evidencia y estado real.

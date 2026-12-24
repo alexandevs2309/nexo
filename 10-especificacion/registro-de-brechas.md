@@ -1,8 +1,10 @@
 # Registro de brechas de BASILISCO
 
-**Última actualización:** 2026-11-05  
-**Basado en:** auditoría directa del código fuente (commit `1267bc0`, v0.7.0)  
-**Metodología:** inspección de código + ejecución de tests (782 tests, 0 fallos)
+**Última actualización:** 2026-12-10 (reconciliación doc↔código)  
+**Basado en:** inspección directa del código/pruebas en `main` (v0.8.1, `prototipo/Cargo.toml`); referencia histórica previa: commit `1267bc0` (v0.7.0)  
+**Metodología:** inspección de código + revisión de pruebas/documentos. No sustituye CI ni una corrida completa de `cargo test --workspace` en este mismo acto.
+
+> **Nota de reconciliación (2026-12-10):** varias filas estaban desactualizadas frente al código actual (p. ej. LSP/DAP/REPL/extensión, preservación de comentarios, canales de concurrencia, verificador HIR/MIR). Se corrigieron las filas con evidencia directa. Las filas no tocadas conservan su estado previo y deben revalidarse contra v0.8.1 cuando se trabaje cada área.
 
 ---
 
@@ -35,7 +37,7 @@
 | GAP-012 | Runtime / modelo de ejecución | CERRADA | P1 | VM MIR como motor por defecto desde `156b8e8`; tree-walk como respaldo; `con_limites()` para control |
 | GAP-013 | Entrada/salida y permisos | PARCIAL | P1 | E/S básica implementada en stdlib de tree-walk y VM; sin modelo de permisos expuesto al lenguaje |
 | GAP-014 | Concurrencia y cancelación | EXPERIMENTAL | P2 | `iniciar_tarea`/`esperar_tarea` en `evaluador.rs:4947` y `vm.rs`; sin canales, sin cancelación, sin mutexes |
-| GAP-015 | FFI / ABI e interoperabilidad | EXPERIMENTAL | P2 | `ffi.rs`: ABI C con `libffi`/`libloading`; tipos escalares y texto; sin callbacks, structs, variádicos; 14 tests en `tests/ffi.rs` |
+| GAP-015 | FFI / ABI e interoperabilidad | EXPERIMENTAL | P2 | `ffi.rs` + `evaluador.rs` (`cargar_ffi`/`llamar_ffi`/`descargar_ffi`); ABI C con `libffi`/`libloading`; tipos escalares y texto; sin callbacks, structs, variádicos. Evidencia: `tests/ffi.rs` (conteo a revalidar en v0.8.1). |
 | GAP-016 | Paquetes y dependencias | CERRADA (local) / PARCIAL (E2E CI) | P1 | `paquetes.rs`, `cliente_remoto.rs`: BPK + SHA-256 + Ed25519 + SemVer; `tests/registry_integration.rs` marcado `#[ignore]`, no corre en CI estándar |
 | GAP-017 | CLI, formatter, linter, debugger | PARCIAL | P1 | CLI completa; formateador sin comentarios; sin linter; sin debugger |
 | GAP-018 | Biblioteca estándar | PARCIAL | P1 | Stdlib vía builtins en `evaluador.rs` y `vm.rs`; sin módulos de stdlib separados ni documentación de API |
@@ -48,23 +50,23 @@
 | GAP-025 | Especificación de extensiones | ABIERTA | P2 | Sin política de extensión del lenguaje |
 | GAP-026 | Análisis semántico estático | PARCIAL | P1 | `semantico.rs:analizar_programa()` antes del lowering; sin inferencia completa; sin detección de uso-antes-de-inicialización en todos los caminos |
 | GAP-027 | IR y máquina virtual | CERRADA | P2 | MIR CFG + VM + verificadores + optimizador + backends experimentales; `tests/mir.rs`, `tests/vm.rs`, `tests/diferencial_vm.rs` |
-| GAP-028 | Verificador HIR — tipo de retorno | ABIERTA | P1 | `hir.rs:472`: `let _ = retorno;` — chequeo de tipo de retorno vacío; declarado pero no implementado |
-| GAP-029 | Verificador MIR — type-checking de operandos | ABIERTA | P1 | `mir.rs:1284`: solo verifica CFG estructural; sin verificación de tipos de operandos ni use-before-def |
+| GAP-028 | Verificador HIR — tipo de retorno | PARCIAL (revalidar) | P1 | `hir.rs` contiene `verificar_retorno_funcion`/`verificar_items` y emite `HIR040` para retorno vacío/tipo incompatible (inspección 2026-12-10). La vieja evidencia (`let _ = retorno;`) ya no aplica; queda revalidar cobertura completa de caminos/casos. |
+| GAP-029 | Verificador MIR — type-checking/CFG | PARCIAL (revalidar) | P1 | `mir.rs` tiene `VerificadorMir::verificar_detallado`, `verificar_funcion_mir`, análisis de alcanzabilidad y chequeos (p. ej. `MIR045` `Return(None)` alcanzable tipado, validación de terminadores/destinos/callees). La descripción “solo CFG estructural” está desactualizada; falta confirmar cobertura de tipos de operandos/use-before-def y límites conservadores. |
 | GAP-030 | Lowering HIR — propagación de errores Result | CERRADA | P1 | `lower_expresion` y `lower_sentencia` ya devolvían `Result`; la única ocultación restante (asignación a variable no declarada creaba variable fantasma vía `unwrap_or_else(|| res.insertar(...))`) se eliminó: ahora propaga `Err`. Locks de mutex y expect del ámbito raíz son invariantes válidas. Tests: `tests/hir.rs` (hir_lower_asignacion_no_declarada_falla, hir_lower_programa_con_varios_errores_no_panica, hir_lower_estructura_incompleta_no_panica, hir_lower_valido_sigue_ok). |
 | GAP-031 | Paridad VM — closures mutables | ABIERTA | P1 | `tests/closures.rs` usa solo tree-walk para closures mutables; sin test diferencial VM para contador mutable |
-| GAP-032 | Formateador — preservación de comentarios | ABIERTA | P2 | Lexer descarta `#` antes del AST; los comentarios no llegan al formateador |
-| GAP-033 | Genéricos definibles por usuario | ABIERTA | P2 | No existe en AST, HIR ni MIR; sería un cambio de diseño mayor |
-| GAP-034 | Traits / Interfaces | ABIERTA | P2 | No existe en ninguna capa |
-| GAP-035 | OOP / Estructuras con nombre | ABIERTA | P2 | No existe en ninguna capa |
-| GAP-036 | Canales de concurrencia | ABIERTA | P2 | Búsqueda exhaustiva confirma ausencia total |
-| GAP-037 | Cancelación de tareas | ABIERTA | P2 | No existe mecanismo de cancelación |
-| GAP-038 | REPL | ABIERTA | P3 | No existe en ningún módulo |
-| GAP-039 | LSP | ABIERTA | P3 | No existe ningún servidor LSP |
-| GAP-040 | Debugger DAP | ABIERTA | P3 | No existe ningún adaptador de debug |
-| GAP-041 | Extensión IDE | ABIERTA | P3 | No existe ningún plugin |
-| GAP-042 | Backend nativo — cobertura nominal mínima y tipos | PARCIAL (progreso Etapas A+B+C + Fase 09 B) | P2 | Fase 09 B añade subconjunto nominal aprobado: structs nominales (construcción/acceso/asignación directa C2), enums unitarios y payload posicional, `coincidir` v1, métodos inherentes y dispatch estático trait/método en alcance aprobado. Rechazo explícito BAS-7124 para capacidades no soportadas. Evidencia: smokes nativos Fase 09 (struct/C2, enum payload+coincidir, método inherente, trait dispatch) y actualización de tests S8 de rechazo nativo a soporte. Siguen sin soporte: closures/celdas, try/catch/invoke, rangos, genéricos nominales, traits avanzados/dyn, stdlib no cubierta. |
-| GAP-043 | Backend WASM — binario directo | ABIERTA | P2 | Transpila a Rust, no genera WAT/Wasm directamente |
-| GAP-044 | Documentación / índice desactualizado | ABIERTA | P2 | `INDICE-Y-MAPA-DE-COBERTURA.md` dice "264 pruebas"; `registro-de-brechas.md` anterior decía "580"; real: 782 |
+| GAP-032 | Formateador — preservación de comentarios | CERRADA (revalidar) | P2 | `formateador.rs` captura `lx.comentarios()` y emite comentarios (`emitir_comentarios_antes/restantes`, inspección 2026-12-10). La afirmación previa (“lexer descarta #”) está desactualizada; conviene revalidar casos borde. |
+| GAP-033 | Genéricos definibles por usuario | PARCIAL (revalidar) | P2 | Hay evidencia de soporte en parser/HIR/MIR/semántica y pruebas `tests/genericos_*` (v0.8.1). El estado “no existe en ninguna capa” es obsoleto; falta confirmar alcance real vs. limitaciones (monomorfización/nominales/backends). |
+| GAP-034 | Traits / Interfaces | PARCIAL (revalidar) | P2 | Existen pruebas/soporte nominal S8 (`tests/s8_traits_metodos.rs`, rutas en parser/semántica/motores/backends). La fila previa es obsoleta; falta delimitar alcance soportado vs. dinámico/avanzado. |
+| GAP-035 | OOP / Estructuras con nombre | PARCIAL (revalidar) | P2 | Existen structs/enums nominales y métodos (tests `s8_structs_nominales.rs`, `s8_enums_nominales.rs`, `registros.rs`). “No existe” es obsoleto; falta precisar modelo (sin OOP completa clásica). |
+| GAP-036 | Canales de concurrencia | PARCIAL (Fase 10) | P2 | Canales implementados (`crear_canal/enviar/recibir/cerrar_canal`) en `evaluador.rs`/`vm.rs` con spec `concurrencia-fase-10.md` y tests `concurrencia_fase10.rs`. Pendientes: límites del contrato (sin cancelación/timeout). |
+| GAP-037 | Cancelación de tareas | ABIERTA | P2 | Sin mecanismo de cancelación/timeout en contrato (ver `concurrencia-fase-10.md`, GAP-053). |
+| GAP-038 | REPL | IMPLEMENTADO (básico, revalidar) | P3 | CLI expone `repl` (`prototipo/src/cli.rs`: `repl()`/comando `repl`). Falta validar madurez/UX/cobertura. |
+| GAP-039 | LSP | IMPLEMENTADO (mínimo, revalidar) | P3 | Existe servidor LSP (`prototipo/src/lsp.rs`) y pruebas `tests/lsp.rs`. Cobertura no total. |
+| GAP-040 | Debugger DAP | IMPLEMENTADO (mínimo, revalidar) | P3 | Existe adaptador DAP (`prototipo/src/dap.rs`) y pruebas `tests/dap.rs`. Alcance mínimo. |
+| GAP-041 | Extensión IDE | IMPLEMENTADO (básico, revalidar) | P3 | Existe `editors/vscode-basilisco/`. Pendiente validar empaquetado/publicación/cobertura real. |
+| GAP-042 | Backend nativo — cobertura nominal mínima y tipos | PARCIAL (progreso Etapas A+B+C + Fase 09 B) | P2 | Fase 09 B añade subconjunto nominal aprobado: structs nominales (construcción/acceso/asignación directa C2), enums unitarios y payload posicional, `coincidir` v1, métodos inherentes y dispatch estático trait/método en alcance aprobado. Rechazo explícito BAS-7124 para capacidades no soportadas. Evidencia: smokes nativos Fase 09 y tests S8. Siguen sin soporte: try/catch/invoke, rangos, genéricos nominales, traits avanzados/dyn, stdlib no cubierta (revalidar estado v0.8.1). |
+| GAP-043 | Backend WASM — binario directo | ABIERTA | P2 | `backend_wasm.rs` transpila a Rust anotado para `wasm32` (no genera WAT/Wasm directamente). |
+| GAP-044 | Documentación / índice desactualizado | ABIERTA | P2 | Desalineación documental confirmada (registro/matriz previos vs v0.8.1). `INDICE-Y-MAPA-DE-COBERTURA.md` y conteos de pruebas históricos requieren actualización con evidencia. |
 | GAP-045 | `registry_integration.rs` fuera de CI estándar | PARCIAL (harness reproducible) | P1 | Fase 09 D: eliminada dependencia de `psql` CLI en tests (sqlx directo), añadido `scripts/test-registry-integration.sh` (Docker PostgreSQL efímero) y CI mantiene job `e2e-postgres` con service postgres. Los 2 tests siguen `#[ignore]` en `cargo test --workspace` por requerir PostgreSQL, pero tienen ruta reproducible/determinista en CI/harness. |
 | GAP-046 | Sandbox de ejecución | ABIERTA | P2 | Sin seccomp, sin capabilities, sin proceso aislado |
 | GAP-047 | Módulos anidados jerárquicos | ABIERTA | P2 | Solo alias plano; sin `mod` jerárquico |

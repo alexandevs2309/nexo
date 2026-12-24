@@ -2099,6 +2099,7 @@ fn analizar_archivo(ruta: &Path) -> ExitCode {
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let cargador = Arc::new(Mutex::new(CargadorModulos::nuevo(root)));
     let mut ctx = ContextoSemantico::con_cargador(cargador, Some(ruta.display().to_string()));
+    ctx.set_modo_estricto_analizar(true);
     let errs = ctx.analizar_programa(&sentencias);
     if !errs.is_empty() {
         for e in errs {

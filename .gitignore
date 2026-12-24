@@ -1,4 +1,5 @@
 target/
+prototipo/.metrics/
 
 # Artefactos locales generados (no publicar)
 ejemplos/calculadora/main

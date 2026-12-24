@@ -11,6 +11,13 @@ fn analizar(fuente: &str) -> Vec<basilisco::ErrorEjecucion> {
     ctx.analizar_programa(&ss)
 }
 
+fn analizar_estricto(fuente: &str) -> Vec<basilisco::ErrorEjecucion> {
+    let ss = parsear(fuente);
+    let mut ctx = ContextoSemantico::nuevo();
+    ctx.set_modo_estricto_analizar(true);
+    ctx.analizar_programa(&ss)
+}
+
 #[test]
 fn sem_func_antes_uso() {
     let e = analizar("funcion f() { retornar 1 }\nf()");
@@ -887,4 +894,157 @@ fn sem_c1_t19_retorno_no_anotado_en_valor_funcion_conservador() {
         "retorno no anotado debe ser conservador en valor-función: {:?}",
         e
     );
+}
+
+#[test]
+fn sem_llamar_no_funcion() {
+    let e = analizar("sea x = 5\nmostrar(x(1))");
+    assert!(!e.is_empty(), "debe rechazar llamada a no-función");
+}
+
+#[test]
+fn sem_para_cada_no_iterable() {
+    let e = analizar("para cada x en 5 {\n  mostrar(x)\n}");
+    assert!(!e.is_empty(), "debe rechazar para cada sobre entero");
+}
+
+#[test]
+fn sem_indice_literal_fuera_de_rango() {
+    let e = analizar("sea xs = [1,2,3]\nmostrar(xs[10])");
+    assert!(!e.is_empty(), "debe rechazar índice fuera de rango literal");
+}
+
+#[test]
+fn sem_division_por_cero_literal_estricto() {
+    let e = analizar_estricto("sea x = 1 / 0\nmostrar(x)");
+    assert!(
+        !e.is_empty(),
+        "debe rechazar división por cero literal en modo estricto"
+    );
+}
+
+#[test]
+fn sem_division_por_cero_literal_normal_no_rompe_pipeline() {
+    // Modo normal (pipeline compartido): no rechazar para preservar compatibilidad.
+    let e = analizar("sea x = 1 / 0\nmostrar(x)");
+    assert!(
+        e.is_empty(),
+        "modo normal no debe rechazar literal 1/0: {:?}",
+        e
+    );
+}
+
+#[test]
+fn sem_builtins_tipos_incompatibles() {
+    assert!(!analizar("mostrar(mayusculas(42))").is_empty());
+    assert!(!analizar("mostrar(empieza_con(1, \"a\"))").is_empty());
+    assert!(!analizar("mostrar(repetir(\"a\", \"b\"))").is_empty());
+    assert!(!analizar("mostrar(subcadena(\"hola\", \"a\", 2))").is_empty());
+    assert!(!analizar("mostrar(a_entero(1))").is_empty());
+    assert!(!analizar("mostrar(contiene(1, \"a\"))").is_empty());
+    assert!(!analizar("mostrar(leer_archivo(123))").is_empty());
+    assert!(!analizar("escribir_archivo(1, 2)").is_empty());
+}
+
+#[test]
+fn sem_longitud_tipo_incompatible() {
+    let e = analizar("mostrar(longitud(42))");
+    assert!(!e.is_empty(), "debe rechazar longitud(entero)");
+}
+
+#[test]
+fn sem_longitud_tipo_valido() {
+    let e = analizar("mostrar(longitud(\"hola\"))");
+    assert!(e.is_empty(), "longitud(texto) debe ser válido: {:?}", e);
+}
+
+#[test]
+fn sem_builtins_aridad_invalida() {
+    assert!(!analizar("mostrar(abs())").is_empty());
+    assert!(!analizar("mostrar(max(1))").is_empty());
+    assert!(!analizar("mostrar(min(1))").is_empty());
+    assert!(!analizar("mostrar(map(1, 2))").is_empty());
+    assert!(!analizar("mostrar(filtrar(1, 2))").is_empty());
+    assert!(!analizar("mostrar(reducir([1], 2))").is_empty());
+    assert!(!analizar("mostrar(json_serializar())").is_empty());
+    assert!(!analizar("mostrar(ahora(1))").is_empty());
+    assert!(!analizar("mostrar(fecha_actual(1))").is_empty());
+    assert!(!analizar("mostrar(iniciar_tarea())").is_empty());
+    assert!(!analizar("mostrar(enviar(1))").is_empty());
+    assert!(!analizar("mostrar(abrir(\"x\"))").is_empty());
+    assert!(!analizar("mostrar(leer(1))").is_empty());
+    assert!(!analizar("escribir(1)").is_empty());
+}
+
+#[test]
+fn sem_builtins_numericos_tipos_incompatibles() {
+    assert!(!analizar("mostrar(abs(\"a\"))").is_empty());
+    assert!(!analizar("mostrar(max(\"a\", 1))").is_empty());
+    assert!(!analizar("mostrar(min(1, \"a\"))").is_empty());
+    assert!(!analizar("mostrar(raiz(\"a\"))").is_empty());
+    assert!(!analizar("mostrar(potencia(1, \"a\"))").is_empty());
+    assert!(!analizar("mostrar(piso(\"a\"))").is_empty());
+    assert!(!analizar("mostrar(redondear(\"a\"))").is_empty());
+}
+
+#[test]
+fn sem_builtins_json_ffi_concurrencia_tipos_incompatibles() {
+    assert!(!analizar("mostrar(json_parsear(1))").is_empty());
+    assert!(!analizar("mostrar(json_intentar_parsear(1))").is_empty());
+    assert!(!analizar("mostrar(json_obtener(1, \"a\"))").is_empty());
+    assert!(!analizar("mostrar(json_obtener(\"x\", 1))").is_empty());
+    assert!(!analizar("mostrar(cargar_ffi(1))").is_empty());
+    assert!(!analizar("mostrar(descargar_ffi(\"a\"))").is_empty());
+    assert!(!analizar("mostrar(llamar_ffi(1, \"a\"))").is_empty());
+    assert!(!analizar("mostrar(iniciar_tarea(1))").is_empty());
+    assert!(!analizar("mostrar(esperar_tarea(\"a\"))").is_empty());
+    assert!(!analizar("mostrar(recibir(\"a\"))").is_empty());
+    assert!(!analizar("mostrar(enviar(\"a\", 1))").is_empty());
+    assert!(!analizar("mostrar(cerrar_canal(\"a\"))").is_empty());
+}
+
+#[test]
+fn sem_builtins_archivo_tipos_incompatibles() {
+    assert!(!analizar("mostrar(leer_linea(1))").is_empty());
+    assert!(!analizar("mostrar(leer_todo(1))").is_empty());
+    assert!(!analizar("mostrar(fin_de_archivo(\"x\"))").is_empty());
+    assert!(!analizar("cerrar(1)").is_empty());
+    assert!(!analizar("escribir(1, \"x\")").is_empty());
+    assert!(!analizar("escribir_linea(1, \"x\")").is_empty());
+    assert!(!analizar("abrir(1, \"leer\")").is_empty());
+    assert!(!analizar("abrir(\"x\", 1)").is_empty());
+}
+
+#[test]
+fn sem_builtins_validos_sin_falsos_positivos() {
+    let fuente = r#"
+funcion f(x) { retornar x + 1 }
+funcion pred(x) { retornar x > 0 }
+funcion g(a, b) { retornar a + b }
+funcion tarea() { retornar 0 }
+mostrar(abs(-3))
+mostrar(max(2, 3))
+mostrar(min(2, 3))
+mostrar(piso(1.5))
+mostrar(map([1, 2], f))
+mostrar(filtrar([1, 2], pred))
+mostrar(reducir([1, 2], g, 0))
+mostrar(invertir([1, 2]))
+mostrar(ordenar([2, 1]))
+mostrar(json_serializar([1]))
+sea obj = json_parsear("{}")
+mostrar(json_obtener(obj, "a"))
+mostrar(formatear_fecha(0, "%Y"))
+mostrar(ahora())
+mostrar(fecha_actual())
+sea canal = crear_canal()
+cerrar_canal(canal)
+sea tarea_id = iniciar_tarea("tarea")
+mostrar(esperar_tarea(tarea_id))
+sea archivo = abrir("x", "leer")
+mostrar(fin_de_archivo(archivo))
+cerrar(archivo)
+"#;
+    let e = analizar(fuente);
+    assert!(e.is_empty(), "builtins válidos no deben fallar: {:?}", e);
 }

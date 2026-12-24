@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# Política explícita: cancela ejecuciones obsoletas del mismo PR/ref para este workflow
+# de validación. No afecta otros workflows (p. ej. release artifacts).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -13,6 +19,7 @@ jobs:
   build:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +72,7 @@ jobs:
   msrv:
     name: MSRV 1.94 (ubuntu-latest)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Instalar Rust MSRV
@@ -90,6 +98,7 @@ jobs:
   e2e-postgres:
     name: E2E PostgreSQL
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -120,107 +129,3 @@ jobs:
       - name: Ejecutar E2E PostgreSQL
         run: cargo test --test registry_integration -- --ignored --nocapture
         working-directory: prototipo
-
-  dist-linux-x64:
-    name: Dist Linux x86_64 (clean install smoke)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Instalar Rust (estable)
-        uses: dtolnay/rust-toolchain@stable
-      - name: Empaquetar Linux x64
-        run: bash scripts/package-linux-x64.sh
-      - name: Smoke test instalacion limpia (sin cargo/rustc en PATH)
-        shell: bash
-        run: |
-          TARBALL="$(ls dist/basilisco-*-linux-*.tar.gz | head -1)"
-          bash scripts/test-install-clean-linux.sh "$TARBALL"
-      - name: Subir artefacto
-        uses: actions/upload-artifact@v4
-        with:
-          name: basilisco-linux-x64
-          path: |
-            dist/basilisco-*-linux-*.tar.gz
-            dist/basilisco-*-linux-*.tar.gz.sha256
-
-  dist-multiplatform-build:
-    name: Dist build ${{ matrix.os }} (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: linux
-            arch: x86_64
-            runner: ubuntu-latest
-          - os: macos
-            arch: arm64
-            runner: macos-latest
-          - os: macos
-            arch: x86_64
-            runner: macos-13
-          - os: windows
-            arch: x86_64
-            runner: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Instalar Rust (estable)
-        uses: dtolnay/rust-toolchain@stable
-      - name: Build release
-        run: cargo build --release --bin basilisco
-        working-directory: prototipo
-      - name: Empaquetar (Unix)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          VERSION="$(grep '^version' prototipo/Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')"
-          DIST="dist/basilisco-${VERSION}-${{ matrix.os }}-${{ matrix.arch }}"
-          mkdir -p "$DIST/bin"
-          cp prototipo/target/release/basilisco "$DIST/bin/basilisco"
-          cp prototipo/target/release/basilisco "$DIST/bin/bsk"
-          chmod +x "$DIST/bin/"*
-          cp scripts/install.sh "$DIST/install.sh"
-          tar -C dist -czf "${DIST}.tar.gz" "$(basename "$DIST")"
-          sha256sum "${DIST}.tar.gz" > "${DIST}.tar.gz.sha256"
-      - name: Empaquetar (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $version = (Select-String -Path prototipo/Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
-          $dist = "dist/basilisco-$version-${{ matrix.os }}-${{ matrix.arch }}"
-          New-Item -ItemType Directory -Force -Path "$dist/bin" | Out-Null
-          Copy-Item prototipo/target/release/basilisco.exe "$dist/bin/basilisco.exe"
-          Copy-Item prototipo/target/release/basilisco.exe "$dist/bin/bsk.exe"
-          Compress-Archive -Path "$dist/*" -DestinationPath "$dist.zip" -Force
-          $hash = (Get-FileHash -Algorithm SHA256 "$dist.zip").Hash.ToLower()
-          "$hash  $([System.IO.Path]::GetFileName("$dist.zip"))" | Out-File -Encoding ascii "$dist.zip.sha256"
-      - name: Smoke basico (Unix)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          TARBALL="$(ls dist/basilisco-*-*.tar.gz | head -1)"
-          bash scripts/test-install-clean-linux.sh "$TARBALL" || echo "SMOKE_NO_CERTIFICADO_EN_ESTE_RUNNER"
-      - name: Smoke basico (Windows, no certificante)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $zip = Get-ChildItem dist/basilisco-*-windows-*.zip | Select-Object -First 1
-          $tmp = Join-Path $env:RUNNER_TEMP 'bsk-smoke'
-          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-          Expand-Archive -Path $zip.FullName -DestinationPath $tmp -Force
-          $exe = Get-ChildItem -Path $tmp -Recurse -Filter basilisco.exe | Select-Object -First 1
-          & $exe.FullName --version
-          $bsk = Get-ChildItem -Path $tmp -Recurse -Filter bsk.exe | Select-Object -First 1
-          & $bsk.FullName --version
-      - name: Empaquetar MSI (Windows, preview no certificante)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $version = (Select-String -Path prototipo/Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
-          $src = (Get-ChildItem dist/basilisco-*-windows-*/bin -Directory | Select-Object -First 1).FullName
-          ./scripts/package-windows-msi.ps1 -Version $version -SourceDir $src -OutDir dist
-      - name: Subir artefacto
-        uses: actions/upload-artifact@v4
-        with:
-          name: basilisco-${{ matrix.os }}-${{ matrix.arch }}
-          path: dist/basilisco-*

@@ -1,0 +1,29 @@
+{
+  "institution": {"name":"Colegio San Marcos","period":"2026-2027","currency":"USD"},
+  "users": [
+    {"id":1,"username":"admin","password":"admin123","role":"superadmin","name":"Administrador"}
+  ],
+  "students": [
+    {"id":1,"code":"EST-001","name":"Ana Perez","grade":"1ro A","status":"activo","guardian":"Maria Perez","phone":"809-555-1001","debt":120.00},
+    {"id":2,"code":"EST-002","name":"Luis Gomez","grade":"2do B","status":"activo","guardian":"Carlos Gomez","phone":"809-555-1002","debt":0.00},
+    {"id":3,"code":"EST-003","name":"Sofia Rodriguez","grade":"1ro A","status":"activo","guardian":"Laura Rodriguez","phone":"809-555-1003","debt":75.50}
+  ],
+  "payments": [
+    {"id":1,"student_id":1,"student_name":"Ana Perez","concept":"Mensualidad Marzo","amount":150.00,"status":"pagado","date":"2026-03-05"},
+    {"id":2,"student_id":2,"student_name":"Luis Gomez","concept":"Matricula","amount":300.00,"status":"pagado","date":"2026-03-02"},
+    {"id":3,"student_id":3,"student_name":"Sofia Rodriguez","concept":"Mensualidad Marzo","amount":150.00,"status":"pendiente","date":"2026-03-10"}
+  ],
+  "attendance": [
+    {"id":1,"date":"2026-03-10","student_id":1,"status":"presente"},
+    {"id":2,"date":"2026-03-10","student_id":2,"status":"presente"},
+    {"id":3,"date":"2026-03-10","student_id":3,"status":"tardanza"}
+  ],
+  "notices": [
+    {"id":1,"title":"Reunion de padres","date":"2026-03-15","audience":"Padres"},
+    {"id":2,"title":"Entrega de notas","date":"2026-03-20","audience":"General"}
+  ],
+  "audit": [
+    {"id":1,"action":"seed","user":"system","at":"2026-03-10T08:00:00Z"}
+  ],
+  "next_ids": {"student":4,"payment":4,"attendance":4,"notice":3,"audit":2}
+}

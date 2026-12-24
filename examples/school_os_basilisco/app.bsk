@@ -1,0 +1,163 @@
+funcion json_res(conn, status, body) {
+  http_responder(conn, status, "Content-Type: application/json; charset=utf-8; Access-Control-Allow-Origin: *", body)
+  retornar nulo
+}
+
+funcion leer_json(ruta) {
+  retornar json_parsear(leer_archivo(ruta))
+}
+
+funcion guardar_json(ruta, valor) {
+  escribir_archivo(ruta, json_serializar(valor))
+  retornar nulo
+}
+
+funcion stats_dashboard() {
+  sea students = leer_json("examples/school_os_basilisco/data/students.json")
+  sea payments = leer_json("examples/school_os_basilisco/data/payments.json")
+  sea attendance = leer_json("examples/school_os_basilisco/data/attendance.json")
+
+  sea total_students = longitud(students)
+  sea ingresos = 0
+  sea pendientes = 0
+  sea i = 0
+  mientras i < longitud(payments) {
+    sea p = payments[i]
+    si json_obtener(p, "status") == "pagado" {
+      ingresos = ingresos + json_obtener(p, "amount")
+    } sino {
+      pendientes = pendientes + json_obtener(p, "amount")
+    }
+    i = i + 1
+  }
+
+  sea presentes = 0
+  sea total_asistencia = longitud(attendance)
+  sea j = 0
+  mientras j < longitud(attendance) {
+    sea a = attendance[j]
+    si json_obtener(a, "status") == "presente" {
+      presentes = presentes + 1
+    }
+    j = j + 1
+  }
+
+  sea tasa = 0
+  si total_asistencia > 0 {
+    tasa = presentes * 100 / total_asistencia
+  }
+
+  retornar "{\"total_students\":" + texto(total_students) + ",\"income\":" + texto(ingresos) + ",\"pending\":" + texto(pendientes) + ",\"attendance_rate\":" + texto(tasa) + ",\"attendance_total\":" + texto(total_asistencia) + ",\"payments_count\":" + texto(longitud(payments)) + ",\"period\":\"2026-2027\",\"institution\":\"Colegio San Marcos\"}"
+}
+
+funcion siguiente_id(items) {
+  sea maxid = 0
+  sea i = 0
+  mientras i < longitud(items) {
+    sea item = items[i]
+    si json_obtener(item, "id") > maxid {
+      maxid = json_obtener(item, "id")
+    }
+    i = i + 1
+  }
+  retornar maxid + 1
+}
+
+funcion agregar_student(body) {
+  sea input = json_parsear(body)
+  sea students = leer_json("examples/school_os_basilisco/data/students.json")
+  sea id = siguiente_id(students)
+  sea nombre = json_obtener(input, "name")
+  sea grade = json_obtener(input, "grade")
+  sea guardian = json_obtener(input, "guardian")
+  sea phone = json_obtener(input, "phone")
+  sea obj = json_parsear("{\"id\":" + texto(id) + ",\"code\":\"EST-" + texto(id) + "\",\"name\":\"" + nombre + "\",\"grade\":\"" + grade + "\",\"status\":\"activo\",\"guardian\":\"" + guardian + "\",\"phone\":\"" + phone + "\",\"debt\":0}")
+  students = agregar(students, obj)
+  guardar_json("examples/school_os_basilisco/data/students.json", students)
+  retornar json_serializar(obj)
+}
+
+funcion agregar_payment(body) {
+  sea input = json_parsear(body)
+  sea payments = leer_json("examples/school_os_basilisco/data/payments.json")
+  sea id = siguiente_id(payments)
+  sea student_id = json_obtener(input, "student_id")
+  sea student_name = json_obtener(input, "student_name")
+  sea concept = json_obtener(input, "concept")
+  sea amount = json_obtener(input, "amount")
+  sea status = json_obtener(input, "status")
+  sea date = json_obtener(input, "date")
+  sea obj = json_parsear("{\"id\":" + texto(id) + ",\"student_id\":" + texto(student_id) + ",\"student_name\":\"" + student_name + "\",\"concept\":\"" + concept + "\",\"amount\":" + texto(amount) + ",\"status\":\"" + status + "\",\"date\":\"" + date + "\"}")
+  payments = agregar(payments, obj)
+  guardar_json("examples/school_os_basilisco/data/payments.json", payments)
+  retornar json_serializar(obj)
+}
+
+funcion backup_db() {
+  sea students = leer_archivo("examples/school_os_basilisco/data/students.json")
+  sea payments = leer_archivo("examples/school_os_basilisco/data/payments.json")
+  sea attendance = leer_archivo("examples/school_os_basilisco/data/attendance.json")
+  sea contenido = "{\"students\":" + students + ",\"payments\":" + payments + ",\"attendance\":" + attendance + "}"
+  escribir_archivo("examples/school_os_basilisco/data/backup-db.json", contenido)
+  retornar "{\"ok\":true,\"file\":\"examples/school_os_basilisco/data/backup-db.json\",\"bytes\":" + texto(longitud(contenido)) + "}"
+}
+
+funcion router(conn) {
+  sea metodo = http_req_metodo(conn)
+  sea ruta = http_req_path(conn)
+
+  si metodo == "GET" y ruta == "/" {
+    http_responder_archivo(conn, 200, "text/html; charset=utf-8", "examples/school_os_basilisco/public/index.html")
+    retornar nulo
+  }
+  si metodo == "GET" y ruta == "/app.js" {
+    http_responder_archivo(conn, 200, "application/javascript; charset=utf-8", "examples/school_os_basilisco/public/app.js")
+    retornar nulo
+  }
+  si metodo == "GET" y ruta == "/styles.css" {
+    http_responder_archivo(conn, 200, "text/css; charset=utf-8", "examples/school_os_basilisco/public/styles.css")
+    retornar nulo
+  }
+  si metodo == "GET" y ruta == "/api/health" {
+    json_res(conn, 200, "{\"status\":\"ok\",\"service\":\"school-os-basilisco\",\"persistence\":\"json-file\",\"mode\":\"mvp\"}")
+    retornar nulo
+  }
+  si metodo == "GET" y ruta == "/api/dashboard" {
+    json_res(conn, 200, stats_dashboard())
+    retornar nulo
+  }
+  si metodo == "GET" y ruta == "/api/students" {
+    json_res(conn, 200, leer_archivo("examples/school_os_basilisco/data/students.json"))
+    retornar nulo
+  }
+  si metodo == "POST" y ruta == "/api/students" {
+    json_res(conn, 201, agregar_student(http_req_cuerpo(conn)))
+    retornar nulo
+  }
+  si metodo == "GET" y ruta == "/api/payments" {
+    json_res(conn, 200, leer_archivo("examples/school_os_basilisco/data/payments.json"))
+    retornar nulo
+  }
+  si metodo == "POST" y ruta == "/api/payments" {
+    json_res(conn, 201, agregar_payment(http_req_cuerpo(conn)))
+    retornar nulo
+  }
+  si metodo == "GET" y ruta == "/api/notices" {
+    json_res(conn, 200, leer_archivo("examples/school_os_basilisco/data/notices.json"))
+    retornar nulo
+  }
+  si metodo == "POST" y ruta == "/api/backup" {
+    json_res(conn, 200, backup_db())
+    retornar nulo
+  }
+
+  json_res(conn, 404, "{\"error\":\"not_found\",\"path\":\"" + ruta + "\"}")
+  retornar nulo
+}
+
+funcion main() {
+  sea srv = http_escuchar("127.0.0.1", 8090)
+  mostrar "SCHOOL OS (Basilisco MVP) en http://127.0.0.1:8090"
+  sea cfg = json_parsear("{\"timeout_ms\":30000,\"max_workers\":1,\"max_body_bytes\":1048576,\"read_timeout_ms\":5000,\"max_header_bytes\":16384,\"max_headers\":100}")
+  http_servir(srv, "router", cfg)
+}

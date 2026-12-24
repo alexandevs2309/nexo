@@ -334,11 +334,17 @@ pub struct ContextoSemantico {
     pub(crate) def_simbodo: HashMap<SimbodoId, DefinicionSemantica>,
     pub(crate) ref_simbodo: Vec<ReferenciaSemantica>,
     registrar_semantica_lsp: bool,
+    /// Activa chequeos estáticos adicionales solo para `analizar` (no pipeline run/VM).
+    modo_estricto_analizar: bool,
 }
 
 impl ContextoSemantico {
     pub fn tabla_simbodo(&self) -> &TablaSimbodo {
         &self.tabla
+    }
+
+    pub fn set_modo_estricto_analizar(&mut self, v: bool) {
+        self.modo_estricto_analizar = v;
     }
     pub fn gestor_ambitos(&self) -> &GestorAmbitos {
         &self.gestor
@@ -431,6 +437,7 @@ impl ContextoSemantico {
             def_simbodo: HashMap::new(),
             ref_simbodo: Vec::new(),
             registrar_semantica_lsp: false,
+            modo_estricto_analizar: false,
         }
     }
 
@@ -440,6 +447,642 @@ impl ContextoSemantico {
         ctx.archivo = archivo.clone();
         ctx.archivo_actual = archivo.map(PathBuf::from);
         ctx
+    }
+
+    fn validar_builtin_basico(
+        &mut self,
+        nombre: &str,
+        arg_types: &[TipoSem],
+        linea: usize,
+        columna: usize,
+    ) -> TipoSem {
+        let aridad = |this: &mut Self, esperado: usize| {
+            if arg_types.len() != esperado {
+                this.error(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado,
+                        obtenido: arg_types.len(),
+                    },
+                    linea,
+                    columna,
+                );
+                return false;
+            }
+            true
+        };
+        let es_texto = |t: &TipoSem| matches!(t, TipoSem::Desconocido | TipoSem::Texto);
+        let es_entero = |t: &TipoSem| matches!(t, TipoSem::Desconocido | TipoSem::Entero);
+        let es_num = |t: &TipoSem| {
+            matches!(
+                t,
+                TipoSem::Desconocido | TipoSem::Entero | TipoSem::Decimal | TipoSem::Real
+            )
+        };
+        let es_lista = |t: &TipoSem| {
+            matches!(
+                t,
+                TipoSem::Desconocido
+                    | TipoSem::Lista(_)
+                    | TipoSem::Arreglo(_, _)
+                    | TipoSem::Coleccion(_, _)
+            )
+        };
+        let check_tipo = |this: &mut Self, idx: usize, ok: bool, esperado: &str| {
+            if let Some(at) = arg_types.get(idx)
+                && !ok
+            {
+                this.error(
+                    CausaError::AsignacionIncompatible {
+                        esperado: esperado.to_string(),
+                        obtenido: at.nombre(),
+                    },
+                    linea,
+                    columna,
+                );
+            }
+        };
+        let check_archivo = |this: &mut Self, idx: usize| {
+            if let Some(at) = arg_types.get(idx) {
+                let claramente_no_archivo = matches!(
+                    at,
+                    TipoSem::Entero
+                        | TipoSem::Decimal
+                        | TipoSem::Real
+                        | TipoSem::Logico
+                        | TipoSem::Texto
+                        | TipoSem::Lista(_)
+                        | TipoSem::Arreglo(_, _)
+                        | TipoSem::Coleccion(_, _)
+                        | TipoSem::Nulo
+                );
+                if claramente_no_archivo {
+                    this.error(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "archivo".to_string(),
+                            obtenido: at.nombre(),
+                        },
+                        linea,
+                        columna,
+                    );
+                }
+            }
+        };
+
+        match nombre {
+            "longitud" => {
+                if aridad(self, 1) {
+                    let ok = matches!(arg_types.first(), Some(t) if matches!(t, TipoSem::Desconocido|TipoSem::Texto|TipoSem::Lista(_)|TipoSem::Arreglo(_,_)|TipoSem::Coleccion(_,_)));
+                    check_tipo(self, 0, ok, "texto, lista, arreglo u objeto");
+                }
+                TipoSem::Entero
+            }
+            "es_vacio" => {
+                if aridad(self, 1) {
+                    let ok = matches!(arg_types.first(), Some(t) if matches!(t, TipoSem::Desconocido|TipoSem::Texto|TipoSem::Lista(_)|TipoSem::Arreglo(_,_)|TipoSem::Coleccion(_,_)));
+                    check_tipo(self, 0, ok, "texto, arreglo o lista");
+                }
+                TipoSem::Logico
+            }
+            "mayusculas" | "minusculas" | "recortar" => {
+                if aridad(self, 1) {
+                    let ok = matches!(arg_types.first(), Some(t) if es_texto(t));
+                    check_tipo(self, 0, ok, "texto");
+                }
+                TipoSem::Texto
+            }
+            "empieza_con" | "termina_con" | "contiene" => {
+                if aridad(self, 2) {
+                    let t0 = arg_types.first();
+                    let t1 = arg_types.get(1);
+                    let ok0 = matches!(t0, Some(t) if matches!(t, TipoSem::Desconocido|TipoSem::Texto|TipoSem::Lista(_)|TipoSem::Arreglo(_,_)|TipoSem::Coleccion(_,_)));
+                    // Para texto: segundo arg texto; para lista/arreglo: cualquier valor. Conservador: si primero es texto, exigir texto.
+                    check_tipo(self, 0, ok0, "texto, arreglo o lista");
+                    if matches!(t0, Some(TipoSem::Texto)) {
+                        check_tipo(self, 1, matches!(t1, Some(t) if es_texto(t)), "texto");
+                    }
+                }
+                TipoSem::Logico
+            }
+            "repetir" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                }
+                TipoSem::Texto
+            }
+            "reemplazar" => {
+                if aridad(self, 3) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        2,
+                        matches!(arg_types.get(2), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Texto
+            }
+            "subcadena" => {
+                if aridad(self, 3) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                    check_tipo(
+                        self,
+                        2,
+                        matches!(arg_types.get(2), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                }
+                TipoSem::Texto
+            }
+            "dividir" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Lista(Box::new(TipoSem::Texto))
+            }
+            "unir" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_lista(t)),
+                        "lista",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Texto
+            }
+            "a_entero" | "a_decimal" | "a_real" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                match nombre {
+                    "a_entero" => TipoSem::Entero,
+                    "a_decimal" => TipoSem::Decimal,
+                    _ => TipoSem::Real,
+                }
+            }
+            "texto" => {
+                if aridad(self, 1) { /* cualquier valor aceptado */ }
+                TipoSem::Texto
+            }
+            "tipo_de" => {
+                if aridad(self, 1) { /* cualquier valor aceptado */ }
+                TipoSem::Texto
+            }
+            "posicion" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Entero
+            }
+            "contar" => {
+                // contar(texto, texto) o contar(coleccion, valor) - conservador
+                if aridad(self, 2) {
+                    let ok0 = matches!(arg_types.first(), Some(t) if matches!(t, TipoSem::Desconocido|TipoSem::Texto|TipoSem::Lista(_)|TipoSem::Arreglo(_,_)|TipoSem::Coleccion(_,_)));
+                    check_tipo(self, 0, ok0, "texto, arreglo o lista");
+                    if matches!(arg_types.first(), Some(TipoSem::Texto)) {
+                        check_tipo(
+                            self,
+                            1,
+                            matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                            "texto",
+                        );
+                    }
+                }
+                TipoSem::Entero
+            }
+            "agregar" => {
+                if aridad(self, 2) {
+                    let ok0 = matches!(arg_types.first(), Some(t) if matches!(t, TipoSem::Desconocido|TipoSem::Lista(_)|TipoSem::Arreglo(_,_)|TipoSem::Coleccion(_,_)));
+                    check_tipo(self, 0, ok0, "arreglo o lista");
+                }
+                TipoSem::Desconocido
+            }
+            "eliminar" => {
+                if aridad(self, 2) {
+                    let ok0 = matches!(arg_types.first(), Some(t) if matches!(t, TipoSem::Desconocido|TipoSem::Lista(_)|TipoSem::Arreglo(_,_)|TipoSem::Coleccion(_,_)));
+                    check_tipo(self, 0, ok0, "arreglo o lista");
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "ordenar" => {
+                if aridad(self, 1) {
+                    let ok0 = matches!(arg_types.first(), Some(t) if matches!(t, TipoSem::Desconocido|TipoSem::Texto|TipoSem::Lista(_)|TipoSem::Arreglo(_,_)|TipoSem::Coleccion(_,_)));
+                    check_tipo(self, 0, ok0, "arreglo, lista o texto");
+                }
+                TipoSem::Desconocido
+            }
+            "piso" | "techo" | "redondear" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_num(t)),
+                        "número",
+                    );
+                }
+                TipoSem::Entero
+            }
+            "abs" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_num(t)),
+                        "número",
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "raiz" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_num(t)),
+                        "número",
+                    );
+                }
+                TipoSem::Real
+            }
+            "potencia" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_num(t)),
+                        "número",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_num(t)),
+                        "número",
+                    );
+                }
+                TipoSem::Real
+            }
+            "min" | "max" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_num(t)),
+                        "número",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_num(t)),
+                        "número",
+                    );
+                }
+                // resultado numérico conservador
+                TipoSem::Desconocido
+            }
+            "existe_archivo" | "leer_archivo" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                if nombre == "existe_archivo" {
+                    TipoSem::Logico
+                } else {
+                    TipoSem::Texto
+                }
+            }
+            "escribir_archivo" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Nulo
+            }
+            "abrir" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "leer_linea" | "leer_todo" | "fin_de_archivo" | "cerrar" => {
+                if aridad(self, 1) {
+                    check_archivo(self, 0);
+                }
+                if nombre == "cerrar" {
+                    TipoSem::Nulo
+                } else if nombre == "fin_de_archivo" {
+                    TipoSem::Logico
+                } else {
+                    TipoSem::Desconocido
+                }
+            }
+            "escribir" | "escribir_linea" => {
+                if aridad(self, 2) {
+                    check_archivo(self, 0);
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Nulo
+            }
+            "leer" => {
+                aridad(self, 0);
+                TipoSem::Texto
+            }
+            "leer_entero" => {
+                aridad(self, 0);
+                TipoSem::Entero
+            }
+            "leer_decimal" => {
+                aridad(self, 0);
+                TipoSem::Decimal
+            }
+            "leer_real" => {
+                aridad(self, 0);
+                TipoSem::Real
+            }
+            "map" | "filtrar" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_lista(t)),
+                        "arreglo o lista",
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "reducir" => {
+                if aridad(self, 3) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_lista(t)),
+                        "arreglo o lista",
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "invertir" => {
+                if aridad(self, 1) {
+                    let ok = matches!(arg_types.first(), Some(t) if matches!(t, TipoSem::Desconocido | TipoSem::Texto | TipoSem::Lista(_) | TipoSem::Arreglo(_, _) | TipoSem::Coleccion(_, _)));
+                    check_tipo(self, 0, ok, "arreglo, lista o texto");
+                }
+                TipoSem::Desconocido
+            }
+            "json_parsear" | "json_intentar_parsear" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "json_serializar" => {
+                aridad(self, 1);
+                TipoSem::Texto
+            }
+            "json_obtener" => {
+                if aridad(self, 2) {
+                    let ok0 = matches!(arg_types.first(), Some(t) if matches!(t, TipoSem::Desconocido | TipoSem::Nominal(_)));
+                    check_tipo(self, 0, ok0, "objeto");
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "ahora" | "fecha_actual" => {
+                aridad(self, 0);
+                TipoSem::Desconocido
+            }
+            "formatear_fecha" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Texto
+            }
+            "cargar_ffi" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Entero
+            }
+            "descargar_ffi" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                }
+                TipoSem::Nulo
+            }
+            "llamar_ffi" => {
+                if arg_types.len() != 3 && arg_types.len() != 4 {
+                    self.error(
+                        CausaError::FirmaInvalida {
+                            funcion: nombre.to_string(),
+                            esperado: 4,
+                            obtenido: arg_types.len(),
+                        },
+                        linea,
+                        columna,
+                    );
+                } else {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    let ok2 = matches!(arg_types.get(2), Some(t) if matches!(t, TipoSem::Desconocido | TipoSem::Lista(_) | TipoSem::Arreglo(_, _) | TipoSem::Coleccion(_, _) | TipoSem::Nulo));
+                    check_tipo(self, 2, ok2, "lista");
+                    if arg_types.len() == 4 {
+                        check_tipo(
+                            self,
+                            3,
+                            matches!(arg_types.get(3), Some(t) if es_texto(t)),
+                            "texto",
+                        );
+                    }
+                }
+                TipoSem::Desconocido
+            }
+            "iniciar_tarea" => {
+                if arg_types.is_empty() {
+                    self.error(
+                        CausaError::FirmaInvalida {
+                            funcion: nombre.to_string(),
+                            esperado: 1,
+                            obtenido: 0,
+                        },
+                        linea,
+                        columna,
+                    );
+                } else {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "esperar_tarea" | "recibir" | "cerrar_canal" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "enviar" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                }
+                TipoSem::Nulo
+            }
+            _ => TipoSem::Desconocido,
+        }
     }
 
     pub fn analizar_programa(&mut self, sentencias: &[Sentencia]) -> Vec<ErrorEjecucion> {
@@ -2416,6 +3059,21 @@ impl ContextoSemantico {
                         linea,
                         columna,
                     );
+                } else if !matches!(
+                    tipo_iterable,
+                    TipoSem::Desconocido
+                        | TipoSem::Texto
+                        | TipoSem::Lista(_)
+                        | TipoSem::Arreglo(_, _)
+                        | TipoSem::Coleccion(_, _)
+                ) {
+                    self.error(
+                        CausaError::IteracionSobreNoColeccion {
+                            obtenido: tipo_iterable.estatico(),
+                        },
+                        linea,
+                        columna,
+                    );
                 }
                 let tipo_elemento = tipo_elemento_iterable(&tipo_iterable);
                 self.scopes.push(HashMap::new());
@@ -4154,6 +4812,30 @@ impl ContextoSemantico {
             );
             return TipoSem::Desconocido;
         }
+        // ISS-005: comprobación estática conservadora (índice/largo literales conocidos).
+        if let Expresion::Literal {
+            valor: crate::valor::Valor::Entero(idx),
+            linea,
+            columna,
+        } = indice
+        {
+            let tam = match &to {
+                TipoSem::Arreglo(_, n) | TipoSem::Coleccion(_, n) => Some(*n),
+                _ => None,
+            };
+            if let Some(tam) = tam
+                && (*idx < 0 || (*idx as usize) >= tam)
+            {
+                self.error(
+                    CausaError::AsignacionIncompatible {
+                        esperado: "índice válido".to_string(),
+                        obtenido: format!("índice {} fuera de rango (tamaño {})", idx, tam),
+                    },
+                    *linea,
+                    *columna,
+                );
+            }
+        }
         tipo_elemento_coleccion(&to)
     }
 
@@ -4253,10 +4935,22 @@ impl ContextoSemantico {
                 }
             }
             Expresion::Suma(a, b) => self.analizar_expresion_suma(a, b),
-            Expresion::Resta(a, b)
-            | Expresion::Multiplicacion(a, b)
-            | Expresion::Division(a, b)
-            | Expresion::Modulo(a, b) => self.analizar_expresion_aritmetica(a, b),
+            Expresion::Resta(a, b) | Expresion::Multiplicacion(a, b) => {
+                self.analizar_expresion_aritmetica(a, b)
+            }
+            Expresion::Division(a, b) | Expresion::Modulo(a, b) => {
+                let t = self.analizar_expresion_aritmetica(a, b);
+                if self.modo_estricto_analizar
+                    && let Some((linea, columna)) = literal_es_cero(b)
+                {
+                    self.error(
+                        CausaError::Aritmetica(crate::valor::MotivoAritmetico::DivisionPorCero),
+                        linea,
+                        columna,
+                    );
+                }
+                t
+            }
             Expresion::IgualIgual(a, b) | Expresion::Distinto(a, b) => {
                 self.analizar_expresion_igualdad(a, b)
             }
@@ -4340,6 +5034,19 @@ impl ContextoSemantico {
                 if var_info.is_none() && sig_map.is_none() && !builtin {
                     self.error(
                         CausaError::VariableNoDefinida(nombre.clone()),
+                        *linea,
+                        *columna,
+                    );
+                } else if !builtin
+                    && sig_map.is_none()
+                    && let Some(v) = &var_info
+                    && !matches!(v.tipo, TipoSem::Funcion { .. } | TipoSem::Desconocido)
+                {
+                    self.error(
+                        CausaError::AsignacionIncompatible {
+                            esperado: "función".to_string(),
+                            obtenido: v.tipo.nombre(),
+                        },
                         *linea,
                         *columna,
                     );
@@ -4783,6 +5490,9 @@ impl ContextoSemantico {
                         }
                         _ => TipoSem::Desconocido,
                     }
+                } else if builtin {
+                    // BL-001: validación conservadora de firmas/tipos para builtins conocidos.
+                    self.validar_builtin_basico(nombre, &arg_types, *linea, *columna)
                 } else if let Some((params, mut retorno)) = callee {
                     // Compatibilidad: si el retorno desde ámbito es desconocido,
                     // preservar retorno conocido de la firma registrada (p.ej.
@@ -6443,6 +7153,29 @@ fn tipo_comun(a: &TipoSem, b: &TipoSem) -> TipoSem {
         (TipoSem::Logico, TipoSem::Logico) => TipoSem::Logico,
         (TipoSem::Nominal(a), TipoSem::Nominal(b)) if a == b => TipoSem::Nominal(*a),
         _ => TipoSem::Desconocido,
+    }
+}
+
+fn literal_es_cero(e: &Expresion) -> Option<(usize, usize)> {
+    match e {
+        Expresion::Literal {
+            valor,
+            linea,
+            columna,
+        } => {
+            let es_cero = match valor {
+                crate::valor::Valor::Entero(0) => true,
+                crate::valor::Valor::Real(r) => *r == 0.0,
+                crate::valor::Valor::Decimal(d) => *d == 0,
+                _ => false,
+            };
+            if es_cero {
+                Some((*linea, *columna))
+            } else {
+                None
+            }
+        }
+        _ => None,
     }
 }
 
