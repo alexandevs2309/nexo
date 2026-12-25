@@ -1059,7 +1059,7 @@ impl ContextoSemantico {
                 }
                 TipoSem::Desconocido
             }
-            "esperar_tarea" | "recibir" | "cerrar_canal" => {
+            "cancelar_tarea" | "esperar_tarea" | "cerrar_canal" => {
                 if aridad(self, 1) {
                     check_tipo(
                         self,
@@ -1069,6 +1069,42 @@ impl ContextoSemantico {
                     );
                 }
                 TipoSem::Desconocido
+            }
+            "recibir" => {
+                if arg_types.len() == 1 || arg_types.len() == 2 {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_entero(t)),
+                        "entero",
+                    );
+                    if arg_types.len() == 2 {
+                        check_tipo(
+                            self,
+                            1,
+                            matches!(arg_types.get(1), Some(t) if es_entero(t)),
+                            "entero",
+                        );
+                    }
+                } else {
+                    self.error(
+                        CausaError::FirmaInvalida {
+                            funcion: nombre.to_string(),
+                            esperado: 1,
+                            obtenido: arg_types.len(),
+                        },
+                        linea,
+                        columna,
+                    );
+                }
+                TipoSem::Desconocido
+            }
+            "esperar_todas_tareas" => {
+                if aridad(self, 0) {
+                    TipoSem::Nulo
+                } else {
+                    TipoSem::Desconocido
+                }
             }
             "enviar" => {
                 if aridad(self, 2) {

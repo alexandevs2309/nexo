@@ -55,7 +55,7 @@ No hay conversión silenciosa entre tipos incompatibles. Tipos no admitidos como
 - **Retorno texto (`const char*`):** BASILISCO lee con `CStr::from_ptr` y **copia** el contenido a `String`. BASILISCO **no libera** el puntero. Contrato del callee: puntero no nulo, válido, NUL-terminated y legible durante la conversión. Si el callee retorna memoria `malloc` que espera liberar el llamador, habrá fuga (responsabilidad del callee/límite documentado). Puntero nulo => `E1079`.
 - **UTF-8 inválido en retorno texto:** política actual de implementación: se copia con `to_string_lossy()` (reemplazo U+FFFD), no se produce error. Esta política es explícita pero puede cambiar en una versión futura si se decide endurecer; no depender de ella para validar datos binarios/opacos.
 - **Bibliotecas:** `Arc<Library>` evita descarga efectiva durante una llamada en curso. `descargar_ffi` elimina el id del registro; ids viejos quedan inválidos/descargados.
-- **Registro:** global por proceso (estado estático). No está aislado por contexto de ejecución BASILISCO.
+- **Registro:** por contexto de ejecución BASILISCO. Cada contexto de ejecución (entrada top-level o tarea) tiene su propio espacio de ids de biblioteca, evitando colisiones entre tareas/hilos que comparten el mismo registro. El registro global por proceso se mantiene como fallback para llamadas fuera de un contexto gestionado.
 - **Pánico Rust:** llamadas libffi envueltas con `catch_unwind`; pánico no controlado en la frontera => `E1080`. **No** impide abort/segfault/UB nativo.
 - **Firma ABI:** BASILISCO no valida la firma C real del símbolo (limitación ABI C dinámica). Una firma incompatible puede causar UB nativo; el programa debe coincidir exactamente con la firma C.
 

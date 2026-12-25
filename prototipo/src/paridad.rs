@@ -765,6 +765,10 @@ pub fn normalizar_error_tw(e: &ErrorEjecucion) -> ErrorNormalizado {
                 Some("tarea_funcion_no_encontrada".into()),
             )
         }
+        CausaError::TareaCancelada { id } => {
+            datos.insert("detalle".into(), format!("tarea cancelada: {id}"));
+            (CategoriaError::NoSoportado, Some("tarea_cancelada".into()))
+        }
         CausaError::CanalInexistente { id } => {
             datos.insert("detalle".into(), format!("canal inexistente: {id}"));
             (
@@ -782,6 +786,10 @@ pub fn normalizar_error_tw(e: &ErrorEjecucion) -> ErrorNormalizado {
                 CategoriaError::NoSoportado,
                 Some("canal_cerrado_vacio".into()),
             )
+        }
+        CausaError::TiempoAgotado { detalle } => {
+            datos.insert("detalle".into(), detalle.clone());
+            (CategoriaError::NoSoportado, Some("tiempo_agotado".into()))
         }
         CausaError::NoSoportado { mensaje } => {
             let sub = subcausa_concurrencia_nosoportado(mensaje);
@@ -1124,6 +1132,14 @@ pub fn normalizar_error_vm(e: &ErrorVm) -> ErrorNormalizado {
                 CategoriaError::NoSoportado,
                 Some("canal_cerrado_vacio".into()),
             )
+        }
+        ErrorVm::TareaCancelada { id } => {
+            datos.insert("detalle".into(), format!("tarea cancelada: {id}"));
+            (CategoriaError::NoSoportado, Some("tarea_cancelada".into()))
+        }
+        ErrorVm::TiempoAgotado { detalle } => {
+            datos.insert("detalle".into(), detalle.clone());
+            (CategoriaError::NoSoportado, Some("tiempo_agotado".into()))
         }
         ErrorVm::NoSoportado(m) => {
             if m.contains("BAS-7126") {

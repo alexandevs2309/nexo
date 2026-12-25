@@ -87,9 +87,11 @@ Errores normalizados (TW↔VM, categoría `NoSoportado` con subcausa de concurre
 
 ## 6. Cancelación y timeout
 
-- **Fuera del contrato obligatorio de Fase 10.** No se implementa cancelación cooperativa/forzosa ni timeout.
-- Razón: la arquitectura actual no tiene puntos de cancelación seguros en loops/bloqueos del motor; una cancelación falsa o timeout que abandone esperas puede dejar hilos/estado inconsistente.
-- Cualquier futura incorporación requiere diseño específico, puntos de cancelación, semántica de recursos/canales/tareas hijas y autorización de contrato.
+- **Cancelación:** `cancelar_tarea(id) -> nulo` solicita la cancelación de la tarea `id` (marca `AtomicBool` por tarea, idempotente). No mata el hilo de la tarea a la fuerza (Rust no permite matar hilos de forma segura). El efecto observable se realiza en `esperar_tarea(id)`, que reporta `tarea_cancelada` (E1097) si la marca estaba activa al hacer el join. En esta fase **no hay puntos de cancelación en bucles de usuario** (`mientras`, etc.): una tarea cancelada solo se detiene si ya está en `esperar_tarea`/`recibir` o si llega a su punto de retorno natural.
+- **Timeout en canales:** `recibir(id, timeout_ms?) -> valor` acepta un `timeout_ms` opcional (entero >= 0). Si se agota el tiempo, devuelve `tiempo_agotado` (E1098) sin consumir el canal ni el handle de tareas asociadas. `recibir(id)` sin timeout conserva el bloqueo indefinido previo.
+- **Join explícito:** `esperar_todas_tareas() -> nulo` hace join de todas las tareas pendientes del contexto de ejecución actual y propaga el primer error (`tarea_fallida` / `tarea_cancelada`). Las tareas ya esperadas se omiten. No cancela tareas en curso.
+- **No hay cancelación/timeout en bucles de usuario, ni join global implícito al terminar `main`** (se mantiene el comportamiento Fase 10: las tareas sobreviven al fin de main). Cualquier ampliación (puntos de cancelación, join global implícito, `select`) requiere diseño específico y autorización de contrato.
+- Códigos de error: `tarea_cancelada` (E1097), `tiempo_agotado` (E1098), con subcausas `tarea_cancelada` y `tiempo_agotado` en paridad TW↔VM.
 
 ## 7. Fin de ejecución principal con tareas activas
 

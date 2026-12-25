@@ -334,3 +334,61 @@ fn c2_3_cerrar_desbloquea_multiples_receptores() {
         assert_parity_err(src);
     }
 }
+
+// --- Fase 10.1: cancelación, timeout y join explícito ---
+
+#[test]
+fn f10_1_cancelar_tarea_antes_de_esperar() {
+    // La cancelación solicita antes de esperar: esperar_tarea reporta
+    // tarea_cancelada aunque la tarea ya haya completado (la marca gana).
+    assert_parity_err(
+        "funcion t() -> entero { retornar 7 }\nfuncion main() -> entero {\n sea id = iniciar_tarea(\"t\")\n cancelar_tarea(id)\n retornar esperar_tarea(id)\n}",
+    );
+}
+
+#[test]
+fn f10_1_cancelar_tarea_inexistente() {
+    assert_parity_err("funcion main() -> entero { cancelar_tarea(99)\n retornar 0 }");
+}
+
+#[test]
+fn f10_1_cancelar_tarea_ya_esperada() {
+    assert_parity_err(
+        "funcion t() -> entero { retornar 1 }\nfuncion main() -> entero {\n sea id = iniciar_tarea(\"t\")\n esperar_tarea(id)\n cancelar_tarea(id)\n retornar 0\n}",
+    );
+}
+
+#[test]
+fn f10_1_recibir_con_timeout_expira() {
+    // recibir en canal vacío y abierto sin productores: timeout.
+    assert_parity_err(
+        "funcion main() -> entero { sea c = crear_canal()\n recibir(c, 50)\n retornar 0 }",
+    );
+}
+
+#[test]
+fn f10_1_recibir_con_timeout_valor_llega() {
+    let src = "funcion p() { enviar(0, 3)\n retornar 0 }\nfuncion main() -> entero {\n sea c = crear_canal()\n sea t = iniciar_tarea(\"p\")\n sea v = recibir(c, 500)\n esperar_tarea(t)\n retornar v\n}";
+    assert_parity(src);
+}
+
+#[test]
+fn f10_1_esperar_todas_tareas_sin_tareas() {
+    assert_parity("funcion main() -> entero { esperar_todas_tareas()\n retornar 1 }");
+}
+
+#[test]
+fn f10_1_esperar_todas_tareas_con_tareas() {
+    let src = "funcion a() -> entero { retornar 10 }\nfuncion b() -> entero { retornar 20 }\nfuncion main() -> entero {\n iniciar_tarea(\"a\")\n iniciar_tarea(\"b\")\n esperar_todas_tareas()\n retornar 1\n}";
+    assert_parity(src);
+}
+
+#[test]
+fn f10_1_cancelar_tarea_para_join_global() {
+    // Una tarea larga se cancela; esperar_todas_tareas debe reportar tarea_cancelada.
+    let src = "funcion lenta() -> entero { sea i = 0\n mientras i < 1000000 { i = i + 1 }\n retornar i }\nfuncion main() -> entero {\n sea id = iniciar_tarea(\"lenta\")\n cancelar_tarea(id)\n esperar_todas_tareas()\n retornar 0\n}";
+    assert_parity_err(src);
+}
+
+// (Fin de la cobertura Fase 10.1: cancelar_tarea, recibir con timeout,
+// esperar_todas_tareas; paridad TW↔VM en cada caso.)

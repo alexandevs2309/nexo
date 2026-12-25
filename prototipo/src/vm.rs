@@ -109,6 +109,10 @@ pub enum ErrorVm {
     CanalCerrado { id: usize },
     /// Canal cerrado y vacío (D2-A).
     CanalCerradoVacio { id: usize },
+    /// Tarea cancelada mediante `cancelar_tarea` (Fase 10.1).
+    TareaCancelada { id: usize },
+    /// Operación superó el tiempo de espera (Fase 10.1).
+    TiempoAgotado { detalle: String },
     /// Operación/capacidad no soportada (diagnósticos nominales, etc.).
     NoSoportado(String),
 }
@@ -197,6 +201,8 @@ impl std::fmt::Display for ErrorVm {
             ErrorVm::CanalInexistente { id } => write!(f, "canal inexistente: {id}"),
             ErrorVm::CanalCerrado { id } => write!(f, "canal cerrado: {id}"),
             ErrorVm::CanalCerradoVacio { id } => write!(f, "canal cerrado y vacío: {id}"),
+            ErrorVm::TareaCancelada { id } => write!(f, "tarea cancelada: {id}"),
+            ErrorVm::TiempoAgotado { detalle } => write!(f, "tiempo agotado: {detalle}"),
             ErrorVm::NoSoportado(m) => write!(f, "{m}"),
         }
     }
@@ -469,6 +475,10 @@ impl MaquinaVirtual {
             crate::evaluador::CausaError::CanalCerrado { id } => ErrorVm::CanalCerrado { id },
             crate::evaluador::CausaError::CanalCerradoVacio { id } => {
                 ErrorVm::CanalCerradoVacio { id }
+            }
+            crate::evaluador::CausaError::TareaCancelada { id } => ErrorVm::TareaCancelada { id },
+            crate::evaluador::CausaError::TiempoAgotado { detalle } => {
+                ErrorVm::TiempoAgotado { detalle }
             }
             crate::evaluador::CausaError::TareaInexistente { id } => {
                 ErrorVm::TareaInexistente { id }
@@ -1760,6 +1770,19 @@ impl MaquinaVirtual {
                 }),
             );
         }
+        for nombre in ["cancelar_tarea", "esperar_todas_tareas"] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| match n.as_str() {
+                    "cancelar_tarea" => crate::evaluador::cancelar_tarea_core(args)
+                        .map_err(Self::vm_err_desde_causa),
+                    "esperar_todas_tareas" => crate::evaluador::esperar_todas_tareas_core()
+                        .map_err(Self::vm_err_desde_causa),
+                    _ => unreachable!("nativo de concurrencia no implementado: {n}"),
+                }),
+            );
+        }
         self.registrar_nativo(
             "eliminar",
             std::sync::Arc::new(|args: &[Valor]| {
@@ -2463,9 +2486,10 @@ impl MaquinaVirtual {
         let salida = std::sync::Arc::clone(&self.salida);
         let canales_ctx = crate::evaluador::canales_actual();
         let tareas_ctx = crate::evaluador::tareas_actual();
+        let ffi_ctx = crate::evaluador::ffi_contexto_actual();
         let tarea_args: Vec<Valor> = args[1..].to_vec();
         let handle = std::thread::spawn(move || {
-            crate::evaluador::instalar_registros(canales_ctx, tareas_ctx);
+            crate::evaluador::instalar_registros(canales_ctx, tareas_ctx, ffi_ctx);
             let mut vm = MaquinaVirtual::nuevo(programa);
             vm.registrar_stdlib();
             // Compartir el estado global (incluye canales) sin re-ejecutar __init.
@@ -2617,8 +2641,9 @@ impl MaquinaVirtual {
             let sem2 = std::sync::Arc::clone(&sem);
             let ch = canales_ctx.clone();
             let ta = tareas_ctx.clone();
+            let ff = crate::evaluador::ffi_contexto_actual();
             std::thread::spawn(move || {
-                crate::evaluador::instalar_registros(ch, ta);
+                crate::evaluador::instalar_registros(ch, ta, ff);
                 let mut vm = MaquinaVirtual::nuevo(prog);
                 vm.registrar_stdlib();
                 vm.globals = gl;

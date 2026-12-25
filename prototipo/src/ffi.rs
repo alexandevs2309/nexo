@@ -11,6 +11,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
+use libloading::Library;
+
 use crate::valor::{FACTOR_ESCALA, Valor};
 
 /// Causa tipada de error FFI. Cada variante tiene código de diagnóstico estable.
@@ -156,21 +158,33 @@ fn clasificar_error_carga(ruta: &str, e: impl fmt::Display) -> CausaFfi {
     }
 }
 
-/// Carga una biblioteca dinámica y devuelve su id.
-pub fn cargar_libreria(ruta: &str) -> Result<i64, CausaFfi> {
+/// Carga una biblioteca dinámica en un registro específico y devuelve su id.
+pub fn cargar_libreria_con_registro(
+    ruta: &str,
+    registros: &Mutex<HashMap<i64, Arc<Library>>>,
+    siguiente_id: &AtomicI64,
+) -> Result<i64, CausaFfi> {
     let libreria =
         unsafe { libloading::Library::new(ruta) }.map_err(|e| clasificar_error_carga(ruta, e))?;
-    let id = SIGUIENTE_ID_FFI.fetch_add(1, Ordering::SeqCst);
-    LIBRERIAS_FFI
+    let id = siguiente_id.fetch_add(1, Ordering::SeqCst);
+    registros
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .insert(id, Arc::new(libreria));
     Ok(id)
 }
 
-/// Descarga una biblioteca cargada por id.
-pub fn descargar_libreria(id: i64) -> Result<(), CausaFfi> {
-    LIBRERIAS_FFI
+/// Carga una biblioteca dinámica en el registro global y devuelve su id.
+pub fn cargar_libreria(ruta: &str) -> Result<i64, CausaFfi> {
+    cargar_libreria_con_registro(ruta, &LIBRERIAS_FFI, &SIGUIENTE_ID_FFI)
+}
+
+/// Descarga una biblioteca cargada por id de un registro específico.
+pub fn descargar_libreria_con_registro(
+    id: i64,
+    registros: &Mutex<HashMap<i64, Arc<Library>>>,
+) -> Result<(), CausaFfi> {
+    registros
         .lock()
         .unwrap()
         .remove(&id)
@@ -178,7 +192,12 @@ pub fn descargar_libreria(id: i64) -> Result<(), CausaFfi> {
         .ok_or(CausaFfi::IdBibliotecaInvalido { id })
 }
 
-/// Invoca un símbolo de una biblioteca cargada.
+/// Descarga una biblioteca cargada por id del registro global.
+pub fn descargar_libreria(id: i64) -> Result<(), CausaFfi> {
+    descargar_libreria_con_registro(id, &LIBRERIAS_FFI)
+}
+
+/// Invoca un símbolo de una biblioteca cargada en un registro específico.
 ///
 /// Tipos ABI admitidos como argumentos: `entero` (i64 C long long), `real`
 /// (f64 C double), `decimal` (f64 C double, escalado /10^9), `texto`
@@ -186,13 +205,14 @@ pub fn descargar_libreria(id: i64) -> Result<(), CausaFfi> {
 ///
 /// Tipos de retorno admitidos: `entero`, `logico`, `real`, `decimal`, `texto`,
 /// `nulo`/`vacío`.
-pub fn llamar_funcion(
+pub fn llamar_funcion_con_registro(
     id: i64,
     simbolo: &str,
     argumentos: &[Valor],
     retorno: &str,
+    registros: &Mutex<HashMap<i64, Arc<Library>>>,
 ) -> Result<Valor, CausaFfi> {
-    let libreria = LIBRERIAS_FFI
+    let libreria = registros
         .lock()
         .unwrap()
         .get(&id)
@@ -363,4 +383,14 @@ pub fn llamar_funcion(
         }
     };
     Ok(resultado)
+}
+
+/// Invoca un símbolo de una biblioteca cargada en el registro global.
+pub fn llamar_funcion(
+    id: i64,
+    simbolo: &str,
+    argumentos: &[Valor],
+    retorno: &str,
+) -> Result<Valor, CausaFfi> {
+    llamar_funcion_con_registro(id, simbolo, argumentos, retorno, &LIBRERIAS_FFI)
 }

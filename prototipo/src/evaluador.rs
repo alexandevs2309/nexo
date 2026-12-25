@@ -12,8 +12,12 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::thread;
+use std::time::Duration;
+
+use libloading::Library;
 
 use crate::cargador::{CargadorModulos, SimbodoExportado};
 use crate::parser::{Expresion, Sentencia, TipoAnotacion};
@@ -140,12 +144,16 @@ pub enum CausaError {
     TareaFallida { id: usize, detalle: String },
     /// Función no encontrada para iniciar tarea (D2-A).
     TareaFuncionNoEncontrada { nombre: String },
+    /// Tarea cancelada mediante `cancelar_tarea` (Fase 10.1).
+    TareaCancelada { id: usize },
     /// Canal inexistente (D2-A).
     CanalInexistente { id: usize },
     /// Canal cerrado (D2-A).
     CanalCerrado { id: usize },
     /// Canal cerrado y vacío (D2-A).
     CanalCerradoVacio { id: usize },
+    /// Operación superó el tiempo de espera (Fase 10.1).
+    TiempoAgotado { detalle: String },
 
     // ===== G2.2/G3: semántica de genéricos =====
     /// Llamada a función genérica sin argumentos de tipo explícitos (inferencia no disponible).
@@ -298,8 +306,32 @@ pub(crate) struct CanalEstado {
 
 pub(crate) type Canal = Arc<(Mutex<CanalEstado>, Condvar)>;
 pub(crate) type RegistroCanales = Vec<Canal>;
-pub(crate) type TareaHandle = Option<thread::JoinHandle<Result<Valor, String>>>;
-pub(crate) type RegistroTareas = Vec<TareaHandle>;
+pub(crate) struct RegistroTarea {
+    pub handle: Option<thread::JoinHandle<Result<Valor, String>>>,
+    /// Marca de cancelación solicitada por `cancelar_tarea`. Se consulta en
+    /// `esperar_tarea`; no hay puntos de cancelación en bucles de usuario en
+    /// esta fase, por lo que la tarea no se detiene a mitad de ejecución.
+    pub cancelada: AtomicBool,
+}
+
+pub(crate) type RegistroTareas = Vec<RegistroTarea>;
+
+/// Registro de bibliotecas FFI aislado por contexto de ejecución.
+/// Cada contexto tiene su propio espacio de ids de biblioteca, evitando
+/// colisiones entre tareas/hilos que comparten el mismo registro global.
+pub(crate) struct ContextoFFI {
+    pub bibliotecas: Arc<Mutex<HashMap<i64, Arc<Library>>>>,
+    pub siguiente_id: AtomicI64,
+}
+
+impl ContextoFFI {
+    pub(crate) fn nuevo() -> Self {
+        Self {
+            bibliotecas: Arc::new(Mutex::new(HashMap::new())),
+            siguiente_id: AtomicI64::new(0),
+        }
+    }
+}
 
 pub(crate) fn crear_canal_nuevo() -> Canal {
     Arc::new((
@@ -322,6 +354,8 @@ thread_local! {
         const { RefCell::new(None) };
     static CTX_TAREAS: RefCell<Option<(Arc<Mutex<RegistroTareas>>, bool)>> =
         const { RefCell::new(None) };
+    static CTX_FFI: RefCell<Option<(Arc<ContextoFFI>, bool)>> =
+        const { RefCell::new(None) };
 }
 
 /// Instala un contexto de ejecución **fresco y gestionado** (canales y tareas
@@ -332,23 +366,28 @@ thread_local! {
 pub fn instalar_contexto_ejecucion() -> GuardaContextoEjecucion {
     let prev_c = CTX_CANALES.with(|c| c.replace(Some((Arc::new(Mutex::new(Vec::new())), true))));
     let prev_t = CTX_TAREAS.with(|t| t.replace(Some((Arc::new(Mutex::new(Vec::new())), true))));
+    let prev_f = CTX_FFI.with(|f| f.replace(Some((Arc::new(ContextoFFI::nuevo()), true))));
     GuardaContextoEjecucion {
         prev_canales: prev_c,
         prev_tareas: prev_t,
+        prev_ffi: prev_f,
     }
 }
 
 pub struct GuardaContextoEjecucion {
     prev_canales: Option<(Arc<Mutex<RegistroCanales>>, bool)>,
     prev_tareas: Option<(Arc<Mutex<RegistroTareas>>, bool)>,
+    prev_ffi: Option<(Arc<ContextoFFI>, bool)>,
 }
 
 impl Drop for GuardaContextoEjecucion {
     fn drop(&mut self) {
         let pc = self.prev_canales.take();
         let pt = self.prev_tareas.take();
+        let pf = self.prev_ffi.take();
         CTX_CANALES.with(|c| c.replace(pc));
         CTX_TAREAS.with(|t| t.replace(pt));
+        CTX_FFI.with(|f| f.replace(pf));
     }
 }
 
@@ -374,15 +413,59 @@ pub(crate) fn tareas_actual() -> Arc<Mutex<RegistroTareas>> {
     })
 }
 
+/// Devuelve el contexto FFI del hilo actual, instalando uno lazy de fallback
+/// si no existe. Una entrada top-level lo reemplazará con uno fresco gestionado.
+pub(crate) fn ffi_contexto_actual() -> Arc<ContextoFFI> {
+    CTX_FFI.with(|f| {
+        let mut b = f.borrow_mut();
+        if b.is_none() {
+            *b = Some((Arc::new(ContextoFFI::nuevo()), false));
+        }
+        Arc::clone(&b.as_ref().unwrap().0)
+    })
+}
+
+/// Carga una biblioteca dinámica en el contexto FFI actual.
+#[allow(clippy::result_large_err)]
+pub(crate) fn cargar_libreria_en_contexto(
+    ruta: &str,
+    ctx: &ContextoFFI,
+) -> Result<i64, CausaError> {
+    crate::ffi::cargar_libreria_con_registro(ruta, &ctx.bibliotecas, &ctx.siguiente_id)
+        .map_err(|causa| CausaError::FFIInvalido { causa })
+}
+
+/// Descarga una biblioteca del contexto FFI actual por id.
+#[allow(clippy::result_large_err)]
+pub(crate) fn descargar_libreria_en_contexto(id: i64, ctx: &ContextoFFI) -> Result<(), CausaError> {
+    crate::ffi::descargar_libreria_con_registro(id, &ctx.bibliotecas)
+        .map_err(|causa| CausaError::FFIInvalido { causa })
+}
+
+/// Invoca un símbolo de una biblioteca en el contexto FFI actual.
+#[allow(clippy::result_large_err)]
+pub(crate) fn llamar_funcion_en_contexto(
+    id: i64,
+    simbolo: &str,
+    argumentos: &[Valor],
+    retorno: &str,
+    ctx: &ContextoFFI,
+) -> Result<Valor, CausaError> {
+    crate::ffi::llamar_funcion_con_registro(id, simbolo, argumentos, retorno, &ctx.bibliotecas)
+        .map_err(|causa| CausaError::FFIInvalido { causa })
+}
+
 /// Instala registros compartidos por una tarea hija/nieta del mismo run.
 /// Se marca como gestionado para que `asegurar_contexto_ejecucion` lo preserve
 /// (propagación correcta) y no lo confunda con un fallback lazy.
 pub(crate) fn instalar_registros(
     canales: Arc<Mutex<RegistroCanales>>,
     tareas: Arc<Mutex<RegistroTareas>>,
+    ffi: Arc<ContextoFFI>,
 ) {
     CTX_CANALES.with(|c| c.replace(Some((canales, true))));
     CTX_TAREAS.with(|t| t.replace(Some((tareas, true))));
+    CTX_FFI.with(|f| f.replace(Some((ffi, true))));
 }
 
 /// Devuelve `true` si el hilo actual tiene un contexto **gestionado** de
@@ -412,6 +495,7 @@ pub(crate) fn asegurar_contexto_ejecucion() -> Option<GuardaContextoEjecucion> {
 pub(crate) fn sembrar_contexto_lazy_para_pruebas() {
     CTX_CANALES.with(|c| c.replace(Some((Arc::new(Mutex::new(Vec::new())), false))));
     CTX_TAREAS.with(|t| t.replace(Some((Arc::new(Mutex::new(Vec::new())), false))));
+    CTX_FFI.with(|f| f.replace(Some((Arc::new(ContextoFFI::nuevo()), false))));
 }
 
 #[cfg(test)]
@@ -557,10 +641,12 @@ mod fase02_contexto_tests {
         }
         let canales = canales_actual();
         let tareas = tareas_actual();
+        let ffi = ffi_contexto_actual();
         // en "hilo hijo" simulado (mismo hilo aquí, pero semántica de registros)
         CTX_CANALES.with(|c| c.replace(None));
         CTX_TAREAS.with(|t| t.replace(None));
-        instalar_registros(canales, tareas);
+        CTX_FFI.with(|f| f.replace(None));
+        instalar_registros(canales, tareas, ffi);
         let guard = asegurar_contexto_ejecucion();
         assert!(
             guard.is_none(),
@@ -587,6 +673,99 @@ mod fase02_contexto_tests {
         let tw = ejecutar_tw(&format!("{src}\nmain()")).expect("tw");
         let vm = ejecutar_vm(src).expect("vm");
         assert_eq!(format!("{:?}", tw), vm);
+    }
+}
+
+#[cfg(test)]
+mod fase11_ffi_contexto_tests {
+    use super::*;
+
+    #[test]
+    fn ffi_contexto_inicial_esta_vacio() {
+        let ctx = ContextoFFI::nuevo();
+        let reg = ctx.bibliotecas.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(reg.len(), 0);
+    }
+
+    #[test]
+    fn ffi_contexto_ruta_inexistente_es_error() {
+        let ctx = ContextoFFI::nuevo();
+        let err = cargar_libreria_en_contexto("/ruta/inexistente/nomatada.so", &ctx).unwrap_err();
+        match err {
+            CausaError::FFIInvalido { causa } => {
+                assert!(
+                    matches!(
+                        causa,
+                        crate::ffi::CausaFfi::BibliotecaNoEncontrada { .. }
+                            | crate::ffi::CausaFfi::BibliotecaNoCargable { .. }
+                    ),
+                    "esperaba error de carga de biblioteca, got {:?}",
+                    causa
+                );
+            }
+            other => panic!("esperaba FFIInvalido, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn ffi_dos_contextos_son_independientes() {
+        let ctx1 = Arc::new(ContextoFFI::nuevo());
+        let ctx2 = Arc::new(ContextoFFI::nuevo());
+        assert!(!Arc::ptr_eq(&ctx1, &ctx2));
+        assert_eq!(
+            ctx1.bibliotecas
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .len(),
+            0
+        );
+        assert_eq!(
+            ctx2.bibliotecas
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn ffi_contexto_actual_devuelve_mismo_contexto_dentro_de_ejecucion() {
+        let _g = instalar_contexto_ejecucion();
+        let ctx1 = ffi_contexto_actual();
+        let ctx2 = ffi_contexto_actual();
+        assert!(Arc::ptr_eq(&ctx1, &ctx2));
+    }
+
+    #[test]
+    fn ffi_contexto_actual_fallback_lazy_when_none() {
+        CTX_FFI.with(|f| f.replace(None));
+        let ctx = ffi_contexto_actual();
+        assert_eq!(
+            ctx.bibliotecas
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn ffi_instalar_registros_propaga_ffi_a_tarea_hija() {
+        let _g = instalar_contexto_ejecucion();
+        {
+            let reg = ffi_contexto_actual();
+            reg.siguiente_id.fetch_add(5, Ordering::SeqCst);
+        }
+        let ffi_padre = ffi_contexto_actual();
+        let ffi_padre_clone = ffi_padre.clone();
+        CTX_CANALES.with(|c| c.replace(None));
+        CTX_TAREAS.with(|t| t.replace(None));
+        CTX_FFI.with(|f| f.replace(None));
+        instalar_registros(canales_actual(), tareas_actual(), ffi_padre);
+        let guard = asegurar_contexto_ejecucion();
+        assert!(guard.is_none(), "debe preservar contexto gestionado");
+        let ctx_hijo = ffi_contexto_actual();
+        assert!(Arc::ptr_eq(&ctx_hijo, &ffi_padre_clone));
     }
 }
 
@@ -750,6 +929,8 @@ impl CausaError {
             CausaError::CanalInexistente { .. } => "E1094",
             CausaError::CanalCerrado { .. } => "E1095",
             CausaError::CanalCerradoVacio { .. } => "E1096",
+            CausaError::TareaCancelada { .. } => "E1097",
+            CausaError::TiempoAgotado { .. } => "E1098",
             CausaError::InferenciaArgumentosTipoNoDisponible { .. } => "E1041",
             CausaError::ArgumentosTipoEnFuncionNoGenerica { .. } => "E1042",
             CausaError::AridadArgumentosTipoInvalida { .. } => "E1043",
@@ -946,6 +1127,8 @@ impl std::fmt::Display for CausaError {
             CausaError::CanalInexistente { id } => write!(f, "canal inexistente: {id}"),
             CausaError::CanalCerrado { id } => write!(f, "canal cerrado: {id}"),
             CausaError::CanalCerradoVacio { id } => write!(f, "canal cerrado y vacío: {id}"),
+            CausaError::TareaCancelada { id } => write!(f, "tarea cancelada: {id}"),
+            CausaError::TiempoAgotado { detalle } => write!(f, "tiempo agotado: {detalle}"),
             CausaError::InferenciaArgumentosTipoNoDisponible { funcion } => write!(
                 f,
                 "la inferencia de argumentos de tipo para la función '{funcion}' no está disponible en esta etapa; especifique los argumentos de tipo explícitamente"
@@ -5095,6 +5278,8 @@ fn es_builtin(nombre: &str) -> bool {
             | "enviar"
             | "recibir"
             | "cerrar_canal"
+            | "cancelar_tarea"
+            | "esperar_todas_tareas"
             | "cargar_ffi"
             | "llamar_ffi"
             | "descargar_ffi"
@@ -5749,9 +5934,8 @@ pub(crate) fn ffi_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, Ca
                     });
                 }
             };
-            crate::ffi::cargar_libreria(&ruta)
-                .map(Valor::Entero)
-                .map_err(|causa| CausaError::FFIInvalido { causa })
+            let ctx = ffi_contexto_actual();
+            cargar_libreria_en_contexto(&ruta, &ctx).map(Valor::Entero)
         }
         "descargar_ffi" => {
             if args.len() != 1 {
@@ -5770,9 +5954,8 @@ pub(crate) fn ffi_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, Ca
                     });
                 }
             };
-            crate::ffi::descargar_libreria(id)
-                .map(|_| Valor::Nulo)
-                .map_err(|causa| CausaError::FFIInvalido { causa })
+            let ctx = ffi_contexto_actual();
+            descargar_libreria_en_contexto(id, &ctx).map(|_| Valor::Nulo)
         }
         "llamar_ffi" => {
             if args.len() != 3 && args.len() != 4 {
@@ -5823,8 +6006,8 @@ pub(crate) fn ffi_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, Ca
             } else {
                 "entero".to_string()
             };
-            crate::ffi::llamar_funcion(id, &simbolo, &argumentos, &retorno)
-                .map_err(|causa| CausaError::FFIInvalido { causa })
+            let ctx = ffi_contexto_actual();
+            llamar_funcion_en_contexto(id, &simbolo, &argumentos, &retorno, &ctx)
         }
         _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
     }
@@ -5884,7 +6067,7 @@ pub(crate) fn canal_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, 
             Ok(Valor::Nulo)
         }
         "recibir" => {
-            if args.len() != 1 {
+            if args.is_empty() || args.len() > 2 {
                 return Err(CausaError::FirmaInvalida {
                     funcion: nombre.to_string(),
                     esperado: 1,
@@ -5897,6 +6080,16 @@ pub(crate) fn canal_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, 
                     return Err(CausaError::AsignacionIncompatible {
                         esperado: "entero (id de canal)".to_string(),
                         obtenido: otro.nombre_tipo().to_string(),
+                    });
+                }
+            };
+            let timeout_ms = match args.get(1) {
+                None => u64::MAX,
+                Some(Valor::Entero(v)) if *v >= 0 => *v as u64,
+                Some(_) => {
+                    return Err(CausaError::AsignacionIncompatible {
+                        esperado: "entero >= 0 (timeout_ms)".to_string(),
+                        obtenido: args[1].nombre_tipo().to_string(),
                     });
                 }
             };
@@ -5916,7 +6109,17 @@ pub(crate) fn canal_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, 
                 if estado.cerrado {
                     return Err(CausaError::CanalCerradoVacio { id });
                 }
-                estado = cv.wait(estado).unwrap();
+                let (s, res) = cv
+                    .wait_timeout(estado, Duration::from_millis(timeout_ms))
+                    .unwrap();
+                estado = s;
+                if res.timed_out() {
+                    return Err(CausaError::TiempoAgotado {
+                        detalle: format!(
+                            "recibir canal {id} excedió el timeout de {timeout_ms} ms"
+                        ),
+                    });
+                }
             }
         }
         "cerrar_canal" => {
@@ -5978,8 +6181,86 @@ pub(crate) fn registrar_tarea(handle: std::thread::JoinHandle<Result<Valor, Stri
     let reg_tareas = tareas_actual();
     let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
     let id = tareas.len();
-    tareas.push(Some(handle));
+    tareas.push(RegistroTarea {
+        handle: Some(handle),
+        cancelada: AtomicBool::new(false),
+    });
     id as i64
+}
+
+/// Marca una tarea como cancelada. Es idempotente y no detiene el hilo de
+/// la tarea a la fuerza (Rust no permite matar hilos de forma segura). El
+/// efecto observable se realiza en `esperar_tarea`, que reporta
+/// `tarea_cancelada` si la marca estaba activa al hacer el join.
+#[allow(clippy::result_large_err)]
+pub(crate) fn cancelar_tarea_core(args: &[Valor]) -> Result<Valor, CausaError> {
+    if args.len() != 1 {
+        return Err(CausaError::FirmaInvalida {
+            funcion: "cancelar_tarea".to_string(),
+            esperado: 1,
+            obtenido: args.len(),
+        });
+    }
+    let id = match &args[0] {
+        Valor::Entero(v) => *v as usize,
+        otro => {
+            return Err(CausaError::AsignacionIncompatible {
+                esperado: "entero".to_string(),
+                obtenido: otro.nombre_tipo().to_string(),
+            });
+        }
+    };
+    let reg = tareas_actual();
+    let mut tareas = reg.lock().unwrap_or_else(|e| e.into_inner());
+    if id >= tareas.len() {
+        return Err(CausaError::TareaInexistente { id });
+    }
+    let entry = &mut tareas[id];
+    if entry.handle.is_none() {
+        return Err(CausaError::TareaYaEsperada { id });
+    }
+    entry.cancelada.store(true, Ordering::SeqCst);
+    Ok(Valor::Nulo)
+}
+
+/// Join de todas las tareas pendientes del contexto de ejecución actual.
+/// Devuelve `nulo` si todas finalizan con éxito; propaga el primer error de
+/// tarea (`tarea_fallida` / `tarea_cancelada`) encontrado. Las tareas ya
+/// esperadas se omiten. No cancela tareas en curso.
+#[allow(clippy::result_large_err, clippy::type_complexity)]
+pub(crate) fn esperar_todas_tareas_core() -> Result<Valor, CausaError> {
+    let pendientes: Vec<(
+        usize,
+        Option<thread::JoinHandle<Result<Valor, String>>>,
+        bool,
+    )> = {
+        let reg = tareas_actual();
+        let mut tareas = reg.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out = Vec::new();
+        for (id, entry) in tareas.iter_mut().enumerate() {
+            let cancelada = entry.cancelada.load(Ordering::SeqCst);
+            out.push((id, entry.handle.take(), cancelada));
+        }
+        out
+    };
+    for (id, handle, cancelada) in pendientes {
+        let Some(h) = handle else { continue };
+        match h.join() {
+            Ok(Ok(_)) => {
+                if cancelada {
+                    return Err(CausaError::TareaCancelada { id });
+                }
+            }
+            Ok(Err(e)) => return Err(CausaError::TareaFallida { id, detalle: e }),
+            Err(_) => {
+                return Err(CausaError::TareaFallida {
+                    id,
+                    detalle: "pánico en tarea".to_string(),
+                });
+            }
+        }
+    }
+    Ok(Valor::Nulo)
 }
 
 pub(crate) fn esperar_tarea_core<E>(
@@ -6002,17 +6283,25 @@ pub(crate) fn esperar_tarea_core<E>(
             }));
         }
     };
-    let handle = {
+    let (handle, cancelada) = {
         let reg = tareas_actual();
         let mut tareas = reg.lock().unwrap_or_else(|e| e.into_inner());
         if id >= tareas.len() {
             return Err(mk_err(CausaError::TareaInexistente { id }));
         }
-        tareas[id].take()
+        let entry = &mut tareas[id];
+        let cancelada = entry.cancelada.load(Ordering::SeqCst);
+        let handle = entry.handle.take();
+        (handle, cancelada)
     };
     match handle {
         Some(h) => match h.join() {
-            Ok(Ok(v)) => Ok(v),
+            Ok(Ok(v)) => {
+                if cancelada {
+                    return Err(mk_err(CausaError::TareaCancelada { id }));
+                }
+                Ok(v)
+            }
             Ok(Err(e)) => Err(mk_err(CausaError::TareaFallida { id, detalle: e })),
             Err(_) => Err(mk_err(CausaError::TareaFallida {
                 id,
@@ -6044,8 +6333,9 @@ fn evaluar_builtin_concurrencia(
             let env_clone = entorno.clone();
             let canales_ctx = canales_actual();
             let tareas_ctx = tareas_actual();
+            let ffi_ctx = ffi_contexto_actual();
             let handle = thread::spawn(move || {
-                instalar_registros(canales_ctx, tareas_ctx);
+                instalar_registros(canales_ctx, tareas_ctx, ffi_ctx);
                 let mut env = env_clone;
                 let argumentos = tarea_args
                     .into_iter()
@@ -6067,6 +6357,21 @@ fn evaluar_builtin_concurrencia(
             Ok(Valor::Entero(registrar_tarea(handle)))
         }
         "esperar_tarea" => esperar_tarea_core(args, |c| err_builtin(c, linea, columna)),
+        "cancelar_tarea" => cancelar_tarea_core(args).map_err(|c| err_builtin(c, linea, columna)),
+        "esperar_todas_tareas" => {
+            if !args.is_empty() {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: "esperar_todas_tareas".to_string(),
+                        esperado: 0,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            esperar_todas_tareas_core().map_err(|c| err_builtin(c, linea, columna))
+        }
         "crear_canal" | "enviar" | "recibir" | "cerrar_canal" => {
             canal_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
         }
@@ -8159,8 +8464,9 @@ fn evaluar_builtin_http_servir(
                 let sem2 = std::sync::Arc::clone(&sem);
                 let ch = canales_ctx.clone();
                 let ta = tareas_ctx.clone();
+                let ff = ffi_contexto_actual();
                 std::thread::spawn(move || {
-                    instalar_registros(ch, ta);
+                    instalar_registros(ch, ta, ff);
                     let mut env = env_clone;
                     let conn_val = conn;
                     loop {
@@ -9549,6 +9855,8 @@ fn evaluar_builtin(
             nombre,
             "iniciar_tarea"
                 | "esperar_tarea"
+                | "cancelar_tarea"
+                | "esperar_todas_tareas"
                 | "crear_canal"
                 | "enviar"
                 | "recibir"
