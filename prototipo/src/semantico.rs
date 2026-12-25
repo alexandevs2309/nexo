@@ -3670,12 +3670,15 @@ impl ContextoSemantico {
                         .cargador
                         .as_ref()
                         .and_then(|c| c.lock().ok().map(|g| g.root().to_path_buf()));
-                    if let Some(bp) = &base_proyecto {
-                        if let Some(p) = crate::paquetes::resolver_desde_bloqueo_en(&ruta, bp) {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        if let Some(bp) = &base_proyecto {
+                            if let Some(p) = crate::paquetes::resolver_desde_bloqueo_en(&ruta, bp) {
+                                candidatos.push(p);
+                            }
+                        } else if let Some(p) = crate::paquetes::resolver_desde_bloqueo(&ruta) {
                             candidatos.push(p);
                         }
-                    } else if let Some(p) = crate::paquetes::resolver_desde_bloqueo(&ruta) {
-                        candidatos.push(p);
                     }
                     let base_ruta = std::path::PathBuf::from(&ruta);
                     let prefijos: Vec<std::path::PathBuf> = if let Some(bp) = &base_proyecto {

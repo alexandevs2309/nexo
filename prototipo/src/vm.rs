@@ -620,296 +620,336 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "http_escuchar",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 2 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_escuchar".into(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    });
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = args;
+                    return Err(ErrorVm::NoSoportado(
+                        "http_escuchar no disponible en backend wasm32".to_string(),
+                    ));
                 }
-                let host = match &args[0] {
-                    Valor::Texto(s) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    if args.len() != 2 {
+                        return Err(ErrorVm::FirmaInvalida {
+                            funcion: "http_escuchar".into(),
+                            esperado: 2,
+                            obtenido: args.len(),
                         });
                     }
-                };
-                let puerto = match &args[1] {
-                    Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let addr = format!("{}:{}", host, puerto);
-                let listener =
-                    std::net::TcpListener::bind(&addr).map_err(|e| ErrorVm::ErrorDeRed {
-                        url: addr.clone(),
-                        detalle: e.to_string(),
-                    })?;
-                listener.set_nonblocking(false).ok();
-                Ok(Valor::ServidorHttp(std::sync::Arc::new(
-                    std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
-                        listener,
-                        addr,
-                        tls: None,
-                    }),
-                )))
+                    let host = match &args[0] {
+                        Valor::Texto(s) => s.clone(),
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "texto",
+                                encontrado: "otro",
+                            });
+                        }
+                    };
+                    let puerto = match &args[1] {
+                        Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "entero",
+                                encontrado: "otro",
+                            });
+                        }
+                    };
+                    let addr = format!("{}:{}", host, puerto);
+                    let listener =
+                        std::net::TcpListener::bind(&addr).map_err(|e| ErrorVm::ErrorDeRed {
+                            url: addr.clone(),
+                            detalle: e.to_string(),
+                        })?;
+                    listener.set_nonblocking(false).ok();
+                    Ok(Valor::ServidorHttp(std::sync::Arc::new(
+                        std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
+                            listener,
+                            addr,
+                            tls: None,
+                        }),
+                    )))
+                }
             }),
         );
         self.registrar_nativo(
             "http_cerrar_servidor",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 1 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_cerrar_servidor".into(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    });
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = args;
+                    return Err(ErrorVm::NoSoportado(
+                        "http_cerrar_servidor no disponible en backend wasm32".to_string(),
+                    ));
                 }
-                match &args[0] {
-                    Valor::ServidorHttp(_) => Ok(Valor::Nulo),
-                    _ => Err(ErrorVm::TipoEsperado {
-                        esperado: "servidor_http",
-                        encontrado: "otro",
-                    }),
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    if args.len() != 1 {
+                        return Err(ErrorVm::FirmaInvalida {
+                            funcion: "http_cerrar_servidor".into(),
+                            esperado: 1,
+                            obtenido: args.len(),
+                        });
+                    }
+                    match &args[0] {
+                        Valor::ServidorHttp(_) => Ok(Valor::Nulo),
+                        _ => Err(ErrorVm::TipoEsperado {
+                            esperado: "servidor_http",
+                            encontrado: "otro",
+                        }),
+                    }
                 }
             }),
         );
         self.registrar_nativo(
             "https_escuchar",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() < 4 || args.len() > 5 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "https_escuchar".into(),
-                        esperado: 4,
-                        obtenido: args.len(),
-                    });
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = args;
+                    return Err(ErrorVm::NoSoportado(
+                        "https_escuchar no disponible en backend wasm32".to_string(),
+                    ));
                 }
-                let host = match &args[0] {
-                    Valor::Texto(s) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    if args.len() < 4 || args.len() > 5 {
+                        return Err(ErrorVm::FirmaInvalida {
+                            funcion: "https_escuchar".into(),
+                            esperado: 4,
+                            obtenido: args.len(),
                         });
                     }
-                };
-                let puerto = match &args[1] {
-                    Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let cert_path = match &args[2] {
-                    Valor::Texto(s) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let key_path = match &args[3] {
-                    Valor::Texto(s) => s.clone(),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "texto",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let ca_path: Option<String> = if args.len() == 5 {
-                    match &args[4] {
-                        Valor::Texto(s) if !s.is_empty() => Some(s.clone()),
-                        _ => None,
-                    }
-                } else {
-                    None
-                };
-                let tls_cfg = crate::evaluador::cargar_tls_server_config(
-                    &cert_path,
-                    &key_path,
-                    ca_path.as_deref(),
-                )
-                .map_err(|detalle| ErrorVm::ErrorDeRed {
-                    url: cert_path.clone(),
-                    detalle,
-                })?;
-                let addr = format!("{}:{}", host, puerto);
-                let listener =
-                    std::net::TcpListener::bind(&addr).map_err(|e| ErrorVm::ErrorDeRed {
-                        url: addr.clone(),
-                        detalle: e.to_string(),
+                    let host = match &args[0] {
+                        Valor::Texto(s) => s.clone(),
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "texto",
+                                encontrado: "otro",
+                            });
+                        }
+                    };
+                    let puerto = match &args[1] {
+                        Valor::Entero(n) if *n >= 0 && *n <= 65535 => *n as u16,
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "entero",
+                                encontrado: "otro",
+                            });
+                        }
+                    };
+                    let cert_path = match &args[2] {
+                        Valor::Texto(s) => s.clone(),
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "texto",
+                                encontrado: "otro",
+                            });
+                        }
+                    };
+                    let key_path = match &args[3] {
+                        Valor::Texto(s) => s.clone(),
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "texto",
+                                encontrado: "otro",
+                            });
+                        }
+                    };
+                    let ca_path: Option<String> = if args.len() == 5 {
+                        match &args[4] {
+                            Valor::Texto(s) if !s.is_empty() => Some(s.clone()),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    let tls_cfg = crate::evaluador::cargar_tls_server_config(
+                        &cert_path,
+                        &key_path,
+                        ca_path.as_deref(),
+                    )
+                    .map_err(|detalle| ErrorVm::ErrorDeRed {
+                        url: cert_path.clone(),
+                        detalle,
                     })?;
-                listener.set_nonblocking(false).ok();
-                Ok(Valor::ServidorHttp(std::sync::Arc::new(
-                    std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
-                        listener,
-                        addr,
-                        tls: Some(tls_cfg),
-                    }),
-                )))
+                    let addr = format!("{}:{}", host, puerto);
+                    let listener =
+                        std::net::TcpListener::bind(&addr).map_err(|e| ErrorVm::ErrorDeRed {
+                            url: addr.clone(),
+                            detalle: e.to_string(),
+                        })?;
+                    listener.set_nonblocking(false).ok();
+                    Ok(Valor::ServidorHttp(std::sync::Arc::new(
+                        std::sync::Mutex::new(crate::valor::ServidorHttpInterno {
+                            listener,
+                            addr,
+                            tls: Some(tls_cfg),
+                        }),
+                    )))
+                }
             }),
         );
         self.registrar_nativo(
             "http_aceptar",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() < 2 || args.len() > 3 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_aceptar".into(),
-                        esperado: 2,
-                        obtenido: args.len(),
-                    });
-                }
-                let (listener, addr, tls_cfg) = match &args[0] {
-                    Valor::ServidorHttp(arc) => {
-                        let g = arc.lock().map_err(|_| ErrorVm::ErrorDeRed {
-                            url: "<servidor_http>".into(),
-                            detalle: "mutex envenenado".into(),
-                        })?;
-                        (
-                            g.listener.try_clone().map_err(|e| ErrorVm::ErrorDeRed {
-                                url: g.addr.clone(),
-                                detalle: e.to_string(),
-                            })?,
-                            g.addr.clone(),
-                            g.tls.clone(),
-                        )
-                    }
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "servidor_http",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let mut timeout_ms: u64 = 30000;
-                let mut max_body_bytes: usize = 1024 * 1024;
-                let mut read_timeout_ms: u64 = 5000;
-                let mut max_header_bytes: usize = 16 * 1024;
-                let mut max_headers: usize = 100;
-                match &args[1] {
-                    Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
-                    Valor::Objeto(m) => {
-                        if let Some(Valor::Entero(n)) = m.get("timeout_ms")
-                            && *n >= 0
-                        {
-                            timeout_ms = *n as u64;
-                        }
-                        if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
-                            && *n > 0
-                        {
-                            max_body_bytes = *n as usize;
-                        }
-                        if let Some(Valor::Entero(n)) = m.get("read_timeout_ms")
-                            && *n > 0
-                        {
-                            read_timeout_ms = *n as u64;
-                        }
-                        if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
-                            && *n > 0
-                        {
-                            max_header_bytes = *n as usize;
-                        }
-                        if let Some(Valor::Entero(n)) = m.get("max_headers")
-                            && *n > 0
-                        {
-                            max_headers = *n as usize;
-                        }
-                    }
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero o mapa",
-                            encontrado: "otro",
-                        });
-                    }
-                }
-                if args.len() == 3
-                    && let Valor::Entero(n) = &args[2]
-                    && *n > 0
+                #[cfg(target_arch = "wasm32")]
                 {
-                    max_body_bytes = *n as usize;
+                    let _ = args;
+                    return Err(ErrorVm::NoSoportado(
+                        "http_aceptar no disponible en backend wasm32".to_string(),
+                    ));
                 }
-                listener.set_nonblocking(true).ok();
-                let inicio = std::time::Instant::now();
-                let (stream, peer, req, keep_alive, buf_extra) = loop {
-                    if inicio.elapsed().as_millis() as u64 >= timeout_ms {
-                        return Err(ErrorVm::ErrorDeRed {
-                            url: addr.clone(),
-                            detalle: "timeout esperando conexión".into(),
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    if args.len() < 2 || args.len() > 3 {
+                        return Err(ErrorVm::FirmaInvalida {
+                            funcion: "http_aceptar".into(),
+                            esperado: 2,
+                            obtenido: args.len(),
                         });
                     }
-                    let (tcp_s, p) = match listener.accept() {
-                        Ok((s, p)) => (s, p.to_string()),
-                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                            std::thread::sleep(std::time::Duration::from_millis(10));
-                            continue;
+                    let (listener, addr, tls_cfg) = match &args[0] {
+                        Valor::ServidorHttp(arc) => {
+                            let g = arc.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                                url: "<servidor_http>".into(),
+                                detalle: "mutex envenenado".into(),
+                            })?;
+                            (
+                                g.listener.try_clone().map_err(|e| ErrorVm::ErrorDeRed {
+                                    url: g.addr.clone(),
+                                    detalle: e.to_string(),
+                                })?,
+                                g.addr.clone(),
+                                g.tls.clone(),
+                            )
                         }
-                        Err(e) => {
-                            return Err(ErrorVm::ErrorDeRed {
-                                url: addr.clone(),
-                                detalle: e.to_string(),
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "servidor_http",
+                                encontrado: "otro",
                             });
                         }
                     };
-                    let mut s = if let Some(cfg) = &tls_cfg {
-                        let _ = tcp_s.set_read_timeout(Some(std::time::Duration::from_millis(
-                            read_timeout_ms.min(5000),
-                        )));
-                        let _ = tcp_s.set_write_timeout(Some(std::time::Duration::from_millis(
-                            read_timeout_ms.min(5000),
-                        )));
-                        let conn_tls =
-                            match rustls::ServerConnection::new(std::sync::Arc::clone(cfg)) {
-                                Ok(c) => c,
-                                Err(_) => continue,
-                            };
-                        let mut tls = rustls::StreamOwned::new(conn_tls, tcp_s);
-                        if tls.conn.complete_io(&mut tls.sock).is_err() {
-                            continue;
+                    let mut timeout_ms: u64 = 30000;
+                    let mut max_body_bytes: usize = 1024 * 1024;
+                    let mut read_timeout_ms: u64 = 5000;
+                    let mut max_header_bytes: usize = 16 * 1024;
+                    let mut max_headers: usize = 100;
+                    match &args[1] {
+                        Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
+                        Valor::Objeto(m) => {
+                            if let Some(Valor::Entero(n)) = m.get("timeout_ms")
+                                && *n >= 0
+                            {
+                                timeout_ms = *n as u64;
+                            }
+                            if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
+                                && *n > 0
+                            {
+                                max_body_bytes = *n as usize;
+                            }
+                            if let Some(Valor::Entero(n)) = m.get("read_timeout_ms")
+                                && *n > 0
+                            {
+                                read_timeout_ms = *n as u64;
+                            }
+                            if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
+                                && *n > 0
+                            {
+                                max_header_bytes = *n as usize;
+                            }
+                            if let Some(Valor::Entero(n)) = m.get("max_headers")
+                                && *n > 0
+                            {
+                                max_headers = *n as usize;
+                            }
                         }
-                        crate::valor::HttpStream::Tls(Box::new(tls))
-                    } else {
-                        crate::valor::HttpStream::Tcp(tcp_s)
-                    };
-                    match crate::evaluador::builtin_http_leer_request_cfg(
-                        &mut s,
-                        &p,
-                        read_timeout_ms,
-                        max_body_bytes,
-                        max_header_bytes,
-                        max_headers,
-                        Vec::new(),
-                    ) {
-                        Ok((req, keep_alive, buf_extra)) => {
-                            break (s, p, req, keep_alive, buf_extra);
-                        }
-                        Err(err) => {
-                            use std::io::Write;
-                            let _ = s.write_all(err.status_line);
-                            let _ = s.flush();
-                            continue;
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "entero o mapa",
+                                encontrado: "otro",
+                            });
                         }
                     }
-                };
-                Ok(Valor::ConexionHttp(std::sync::Arc::new(
-                    std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
-                        stream,
-                        peer,
-                        req: Some(req),
-                        respondida: false,
-                        keep_alive,
-                        buf_extra,
-                    }),
-                )))
+                    if args.len() == 3
+                        && let Valor::Entero(n) = &args[2]
+                        && *n > 0
+                    {
+                        max_body_bytes = *n as usize;
+                    }
+                    listener.set_nonblocking(true).ok();
+                    let inicio = std::time::Instant::now();
+                    let (stream, peer, req, keep_alive, buf_extra) = loop {
+                        if inicio.elapsed().as_millis() as u64 >= timeout_ms {
+                            return Err(ErrorVm::ErrorDeRed {
+                                url: addr.clone(),
+                                detalle: "timeout esperando conexión".into(),
+                            });
+                        }
+                        let (tcp_s, p) = match listener.accept() {
+                            Ok((s, p)) => (s, p.to_string()),
+                            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                                std::thread::sleep(std::time::Duration::from_millis(10));
+                                continue;
+                            }
+                            Err(e) => {
+                                return Err(ErrorVm::ErrorDeRed {
+                                    url: addr.clone(),
+                                    detalle: e.to_string(),
+                                });
+                            }
+                        };
+                        let mut s = if let Some(cfg) = &tls_cfg {
+                            let _ = tcp_s.set_read_timeout(Some(std::time::Duration::from_millis(
+                                read_timeout_ms.min(5000),
+                            )));
+                            let _ = tcp_s.set_write_timeout(Some(
+                                std::time::Duration::from_millis(read_timeout_ms.min(5000)),
+                            ));
+                            let conn_tls =
+                                match rustls::ServerConnection::new(std::sync::Arc::clone(cfg)) {
+                                    Ok(c) => c,
+                                    Err(_) => continue,
+                                };
+                            let mut tls = rustls::StreamOwned::new(conn_tls, tcp_s);
+                            if tls.conn.complete_io(&mut tls.sock).is_err() {
+                                continue;
+                            }
+                            crate::valor::HttpStream::Tls(Box::new(tls))
+                        } else {
+                            crate::valor::HttpStream::Tcp(tcp_s)
+                        };
+                        match crate::evaluador::builtin_http_leer_request_cfg(
+                            &mut s,
+                            &p,
+                            read_timeout_ms,
+                            max_body_bytes,
+                            max_header_bytes,
+                            max_headers,
+                            Vec::new(),
+                        ) {
+                            Ok((req, keep_alive, buf_extra)) => {
+                                break (s, p, req, keep_alive, buf_extra);
+                            }
+                            Err(err) => {
+                                use std::io::Write;
+                                let _ = s.write_all(err.status_line);
+                                let _ = s.flush();
+                                continue;
+                            }
+                        }
+                    };
+                    Ok(Valor::ConexionHttp(std::sync::Arc::new(
+                        std::sync::Mutex::new(crate::valor::ConexionHttpInterno {
+                            stream,
+                            peer,
+                            req: Some(req),
+                            respondida: false,
+                            keep_alive,
+                            buf_extra,
+                        }),
+                    )))
+                }
             }),
         );
         self.registrar_stdlib_a2();
@@ -919,77 +959,87 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "http_responder",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.len() != 4 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_responder".into(),
-                        esperado: 4,
-                        obtenido: args.len(),
-                    });
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = args;
+                    return Err(ErrorVm::NoSoportado(
+                        "http_responder no disponible en backend wasm32".to_string(),
+                    ));
                 }
-                let arc = match &args[0] {
-                    Valor::ConexionHttp(a) => std::sync::Arc::clone(a),
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "conexion_http",
-                            encontrado: "otro",
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    if args.len() != 4 {
+                        return Err(ErrorVm::FirmaInvalida {
+                            funcion: "http_responder".into(),
+                            esperado: 4,
+                            obtenido: args.len(),
                         });
                     }
-                };
-                let status = match &args[1] {
-                    Valor::Entero(n) if *n >= 100 && *n <= 599 => *n as u16,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "entero",
-                            encontrado: "otro",
-                        });
-                    }
-                };
-                let mut resp_headers: Vec<(String, String)> = Vec::new();
-                match &args[2] {
-                    Valor::Objeto(m) => {
-                        for (k, v) in m {
-                            let vs = match v {
-                                Valor::Texto(s) => s.clone(),
-                                _ => format!("{}", v),
-                            };
-                            resp_headers.push((k.clone(), vs));
+                    let arc = match &args[0] {
+                        Valor::ConexionHttp(a) => std::sync::Arc::clone(a),
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "conexion_http",
+                                encontrado: "otro",
+                            });
                         }
-                    }
-                    Valor::Texto(s) => {
-                        for l in s.split("\r\n") {
-                            let l = l.trim();
-                            if l.is_empty() {
-                                continue;
-                            }
-                            if let Some((k, v)) = l.split_once(':') {
-                                resp_headers.push((k.trim().to_string(), v.trim().to_string()));
+                    };
+                    let status = match &args[1] {
+                        Valor::Entero(n) if *n >= 100 && *n <= 599 => *n as u16,
+                        _ => {
+                            return Err(ErrorVm::TipoEsperado {
+                                esperado: "entero",
+                                encontrado: "otro",
+                            });
+                        }
+                    };
+                    let mut resp_headers: Vec<(String, String)> = Vec::new();
+                    match &args[2] {
+                        Valor::Objeto(m) => {
+                            for (k, v) in m {
+                                let vs = match v {
+                                    Valor::Texto(s) => s.clone(),
+                                    _ => format!("{}", v),
+                                };
+                                resp_headers.push((k.clone(), vs));
                             }
                         }
+                        Valor::Texto(s) => {
+                            for l in s.split("\r\n") {
+                                let l = l.trim();
+                                if l.is_empty() {
+                                    continue;
+                                }
+                                if let Some((k, v)) = l.split_once(':') {
+                                    resp_headers.push((k.trim().to_string(), v.trim().to_string()));
+                                }
+                            }
+                        }
+                        _ => {}
                     }
-                    _ => {}
-                }
-                let body = match &args[3] {
-                    Valor::Texto(s) => s.clone(),
-                    otro => {
-                        let jv = crate::evaluador::valor_a_json(otro).map_err(|e| {
-                            ErrorVm::ErrorDeRed {
+                    let body = match &args[3] {
+                        Valor::Texto(s) => s.clone(),
+                        otro => {
+                            let jv = crate::evaluador::valor_a_json(otro).map_err(|e| {
+                                ErrorVm::ErrorDeRed {
+                                    url: "<conexion_http>".into(),
+                                    detalle: format!("body no serializable: {e}"),
+                                }
+                            })?;
+                            serde_json::to_string(&jv).map_err(|e| ErrorVm::ErrorDeRed {
                                 url: "<conexion_http>".into(),
-                                detalle: format!("body no serializable: {e}"),
-                            }
-                        })?;
-                        serde_json::to_string(&jv).map_err(|e| ErrorVm::ErrorDeRed {
-                            url: "<conexion_http>".into(),
-                            detalle: e.to_string(),
-                        })?
-                    }
-                };
-                crate::evaluador::http_enviar_respuesta_core(
-                    &Valor::ConexionHttp(arc),
-                    status,
-                    resp_headers,
-                    body,
-                )
-                .map_err(Self::vm_err_desde_causa)
+                                detalle: e.to_string(),
+                            })?
+                        }
+                    };
+                    crate::evaluador::http_enviar_respuesta_core(
+                        &Valor::ConexionHttp(arc),
+                        status,
+                        resp_headers,
+                        body,
+                    )
+                    .map_err(Self::vm_err_desde_causa)
+                }
             }),
         );
         self.registrar_nativo(
@@ -1283,106 +1333,116 @@ impl MaquinaVirtual {
         self.registrar_nativo(
             "http_siguiente",
             std::sync::Arc::new(|args: &[Valor]| {
-                if args.is_empty() || args.len() > 3 {
-                    return Err(ErrorVm::FirmaInvalida {
-                        funcion: "http_siguiente".into(),
-                        esperado: 1,
-                        obtenido: args.len(),
-                    });
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = args;
+                    return Err(ErrorVm::NoSoportado(
+                        "http_siguiente no disponible en backend wasm32".to_string(),
+                    ));
                 }
-                let mut timeout_ms: u64 = 5000;
-                let mut max_body_bytes: usize = 1024 * 1024;
-                let mut max_header_bytes: usize = 16 * 1024;
-                let mut max_headers: usize = 100;
-                if args.len() >= 2 {
-                    match &args[1] {
-                        Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
-                        Valor::Objeto(m) => {
-                            if let Some(Valor::Entero(n)) = m.get("timeout_ms")
-                                && *n >= 0
-                            {
-                                timeout_ms = *n as u64;
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    if args.is_empty() || args.len() > 3 {
+                        return Err(ErrorVm::FirmaInvalida {
+                            funcion: "http_siguiente".into(),
+                            esperado: 1,
+                            obtenido: args.len(),
+                        });
+                    }
+                    let mut timeout_ms: u64 = 5000;
+                    let mut max_body_bytes: usize = 1024 * 1024;
+                    let mut max_header_bytes: usize = 16 * 1024;
+                    let mut max_headers: usize = 100;
+                    if args.len() >= 2 {
+                        match &args[1] {
+                            Valor::Entero(n) if *n >= 0 => timeout_ms = *n as u64,
+                            Valor::Objeto(m) => {
+                                if let Some(Valor::Entero(n)) = m.get("timeout_ms")
+                                    && *n >= 0
+                                {
+                                    timeout_ms = *n as u64;
+                                }
+                                if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
+                                    && *n > 0
+                                {
+                                    max_body_bytes = *n as usize;
+                                }
+                                if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
+                                    && *n > 0
+                                {
+                                    max_header_bytes = *n as usize;
+                                }
+                                if let Some(Valor::Entero(n)) = m.get("max_headers")
+                                    && *n > 0
+                                {
+                                    max_headers = *n as usize;
+                                }
                             }
-                            if let Some(Valor::Entero(n)) = m.get("max_body_bytes")
-                                && *n > 0
-                            {
-                                max_body_bytes = *n as usize;
-                            }
-                            if let Some(Valor::Entero(n)) = m.get("max_header_bytes")
-                                && *n > 0
-                            {
-                                max_header_bytes = *n as usize;
-                            }
-                            if let Some(Valor::Entero(n)) = m.get("max_headers")
-                                && *n > 0
-                            {
-                                max_headers = *n as usize;
+                            _ => {
+                                return Err(ErrorVm::TipoEsperado {
+                                    esperado: "entero o mapa",
+                                    encontrado: "otro",
+                                });
                             }
                         }
+                    }
+                    if args.len() == 3
+                        && let Valor::Entero(n) = &args[2]
+                        && *n > 0
+                    {
+                        max_body_bytes = *n as usize;
+                    }
+                    let mut conn = match &args[0] {
+                        Valor::ConexionHttp(a) => a.lock().map_err(|_| ErrorVm::ErrorDeRed {
+                            url: "<conexion_http>".into(),
+                            detalle: "mutex envenenado".into(),
+                        })?,
                         _ => {
                             return Err(ErrorVm::TipoEsperado {
-                                esperado: "entero o mapa",
+                                esperado: "conexion_http",
                                 encontrado: "otro",
                             });
                         }
-                    }
-                }
-                if args.len() == 3
-                    && let Valor::Entero(n) = &args[2]
-                    && *n > 0
-                {
-                    max_body_bytes = *n as usize;
-                }
-                let mut conn = match &args[0] {
-                    Valor::ConexionHttp(a) => a.lock().map_err(|_| ErrorVm::ErrorDeRed {
-                        url: "<conexion_http>".into(),
-                        detalle: "mutex envenenado".into(),
-                    })?,
-                    _ => {
-                        return Err(ErrorVm::TipoEsperado {
-                            esperado: "conexion_http",
-                            encontrado: "otro",
+                    };
+                    if !conn.respondida {
+                        return Err(ErrorVm::ErrorDeRed {
+                            url: conn.peer.clone(),
+                            detalle: "debes responder la request actual antes de leer la siguiente"
+                                .into(),
                         });
                     }
-                };
-                if !conn.respondida {
-                    return Err(ErrorVm::ErrorDeRed {
-                        url: conn.peer.clone(),
-                        detalle: "debes responder la request actual antes de leer la siguiente"
-                            .into(),
-                    });
-                }
-                if !conn.keep_alive {
-                    return Ok(Valor::Logico(false));
-                }
-                let peer = conn.peer.clone();
-                let extra = std::mem::take(&mut conn.buf_extra);
-                match crate::evaluador::builtin_http_leer_request_cfg(
-                    &mut conn.stream,
-                    &peer,
-                    timeout_ms,
-                    max_body_bytes,
-                    max_header_bytes,
-                    max_headers,
-                    extra,
-                ) {
-                    Ok((req, keep_alive, next_extra)) => {
-                        conn.req = Some(req);
-                        conn.respondida = false;
-                        conn.keep_alive = keep_alive;
-                        conn.buf_extra = next_extra;
-                        Ok(Valor::Logico(true))
+                    if !conn.keep_alive {
+                        return Ok(Valor::Logico(false));
                     }
-                    Err(err) => {
-                        if err.status_line.is_empty() {
-                            conn.keep_alive = false;
-                            return Ok(Valor::Logico(false));
+                    let peer = conn.peer.clone();
+                    let extra = std::mem::take(&mut conn.buf_extra);
+                    match crate::evaluador::builtin_http_leer_request_cfg(
+                        &mut conn.stream,
+                        &peer,
+                        timeout_ms,
+                        max_body_bytes,
+                        max_header_bytes,
+                        max_headers,
+                        extra,
+                    ) {
+                        Ok((req, keep_alive, next_extra)) => {
+                            conn.req = Some(req);
+                            conn.respondida = false;
+                            conn.keep_alive = keep_alive;
+                            conn.buf_extra = next_extra;
+                            Ok(Valor::Logico(true))
                         }
-                        use std::io::Write;
-                        let _ = conn.stream.write_all(err.status_line);
-                        let _ = conn.stream.flush();
-                        conn.keep_alive = false;
-                        Ok(Valor::Logico(false))
+                        Err(err) => {
+                            if err.status_line.is_empty() {
+                                conn.keep_alive = false;
+                                return Ok(Valor::Logico(false));
+                            }
+                            use std::io::Write;
+                            let _ = conn.stream.write_all(err.status_line);
+                            let _ = conn.stream.flush();
+                            conn.keep_alive = false;
+                            Ok(Valor::Logico(false))
+                        }
                     }
                 }
             }),
@@ -2481,29 +2541,41 @@ impl MaquinaVirtual {
         if !self.indice.contains_key(&func_name) {
             return Err(ErrorVm::TareaFuncionNoEncontrada { nombre: func_name });
         }
-        let programa = self.programa.clone();
-        let globals = self.globals.clone();
-        let salida = std::sync::Arc::clone(&self.salida);
-        let canales_ctx = crate::evaluador::canales_actual();
-        let tareas_ctx = crate::evaluador::tareas_actual();
-        let ffi_ctx = crate::evaluador::ffi_contexto_actual();
-        let tarea_args: Vec<Valor> = args[1..].to_vec();
-        let handle = std::thread::spawn(move || {
-            crate::evaluador::instalar_registros(canales_ctx, tareas_ctx, ffi_ctx);
-            let mut vm = MaquinaVirtual::nuevo(programa);
-            vm.registrar_stdlib();
-            // Compartir el estado global (incluye canales) sin re-ejecutar __init.
-            vm.globals = globals;
-            vm.salida = salida;
-            vm.inicializado = true; // no re-ejecutar __init
-            vm.ejecutar(&func_name, &tarea_args)
-                .map(|v| v.unwrap_or(Valor::Nulo))
-                .map_err(|e| e.to_string())
-        });
-        Ok(Valor::Entero(crate::evaluador::registrar_tarea(handle)))
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = &self;
+            return Err(ErrorVm::NoSoportado(
+                "tareas (iniciar_tarea) no disponibles en backend wasm32 (sin hilos OS)"
+                    .to_string(),
+            ));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let programa = self.programa.clone();
+            let globals = self.globals.clone();
+            let salida = std::sync::Arc::clone(&self.salida);
+            let canales_ctx = crate::evaluador::canales_actual();
+            let tareas_ctx = crate::evaluador::tareas_actual();
+            let ffi_ctx = crate::evaluador::ffi_contexto_actual();
+            let tarea_args: Vec<Valor> = args[1..].to_vec();
+            let handle = std::thread::spawn(move || {
+                crate::evaluador::instalar_registros(canales_ctx, tareas_ctx, ffi_ctx);
+                let mut vm = MaquinaVirtual::nuevo(programa);
+                vm.registrar_stdlib();
+                // Compartir el estado global (incluye canales) sin re-ejecutar __init.
+                vm.globals = globals;
+                vm.salida = salida;
+                vm.inicializado = true; // no re-ejecutar __init
+                vm.ejecutar(&func_name, &tarea_args)
+                    .map(|v| v.unwrap_or(Valor::Nulo))
+                    .map_err(|e| e.to_string())
+            });
+            Ok(Valor::Entero(crate::evaluador::registrar_tarea(handle)))
+        }
     }
 
     /// `http_servir(srv, handler, timeout_ms?, max_workers?)`: loop de accept con pool acotado.
+    #[cfg(not(target_arch = "wasm32"))]
     fn http_servir(&mut self, args: &[Valor]) -> Result<Valor, ErrorVm> {
         let (listener, addr, _tls_cfg) = match &args[0] {
             Valor::ServidorHttp(arc) => {
@@ -2702,6 +2774,14 @@ impl MaquinaVirtual {
     }
 
     /// `esperar_tarea(id)`: espera (join) la tarea y devuelve su valor.
+
+    #[cfg(target_arch = "wasm32")]
+    fn http_servir(&mut self, _args: &[Valor]) -> Result<Valor, ErrorVm> {
+        Err(ErrorVm::NoSoportado(
+            "http_servir no disponible en backend wasm32".to_string(),
+        ))
+    }
+
     fn esperar_tarea(&mut self, args: &[Valor]) -> Result<Valor, ErrorVm> {
         crate::evaluador::esperar_tarea_core(args, Self::vm_err_desde_causa)
     }

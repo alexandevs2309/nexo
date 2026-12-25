@@ -41,6 +41,12 @@
 - **Escalabilidad:** cada tarea crea un hilo OS; no apto para miles de tareas livianas.
 - **Fin de main sin join global implícito:** las tareas activas sobrevuelven al retorno de `main` y pueden fugar hilos si quedan bloqueadas/no esperadas; usar `esperar_todas_tareas()` de forma explícita si se requiere sincronización antes de terminar.
 
+### 3.1 Limitación wasm32 (REC-01-WASM)
+
+- En target `wasm32-unknown-unknown` el núcleo compila, pero las primitivas de tareas (`iniciar_tarea`, `esperar_tarea`, `esperar_todas_tareas`) retornan error tipado/controlado `NoSoportado` ("... no disponibles en backend wasm32 (sin hilos OS)"). No hay spawn de hilos OS.
+- `cancelar_tarea`, canales (`crear_canal/enviar/recibir/cerrar_canal`) permanecen como estructuras en memoria; el uso combinado con tareas no está soportado en wasm32 por ausencia de hilos.
+- No se mapea a Web Workers/event loop en este alcance (diferido).
+
 ## 4. Ejemplo mínimo
 
 ```bsk

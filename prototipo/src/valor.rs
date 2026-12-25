@@ -98,18 +98,33 @@ pub struct ArchivoInterno {
 }
 
 /// Estado interno de servidor HTTP experimental (WS3). No productivo.
+#[cfg(not(target_arch = "wasm32"))]
 pub struct ServidorHttpInterno {
     pub listener: std::net::TcpListener,
     pub addr: String,
     pub tls: Option<std::sync::Arc<rustls::ServerConfig>>,
 }
 
+#[cfg(target_arch = "wasm32")]
+pub struct ServidorHttpInterno {
+    pub addr: String,
+}
+
 impl std::fmt::Debug for ServidorHttpInterno {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ServidorHttpInterno")
-            .field("addr", &self.addr)
-            .field("tls", &self.tls.is_some())
-            .finish()
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            f.debug_struct("ServidorHttpInterno")
+                .field("addr", &self.addr)
+                .field("tls", &self.tls.is_some())
+                .finish()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            f.debug_struct("ServidorHttpInterno")
+                .field("addr", &self.addr)
+                .finish()
+        }
     }
 }
 
@@ -123,19 +138,35 @@ pub struct HttpReqInterno {
     pub body: String,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub enum HttpStream {
     Tcp(std::net::TcpStream),
     Tls(Box<rustls::StreamOwned<rustls::ServerConnection, std::net::TcpStream>>),
 }
 
+#[cfg(target_arch = "wasm32")]
+pub enum HttpStream {
+    Inerte,
+}
+
 impl std::fmt::Debug for HttpStream {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            HttpStream::Tcp(_) => write!(f, "HttpStream::Tcp"),
-            HttpStream::Tls(_) => write!(f, "HttpStream::Tls"),
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            match self {
+                HttpStream::Tcp(_) => write!(f, "HttpStream::Tcp"),
+                HttpStream::Tls(_) => write!(f, "HttpStream::Tls"),
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            match self {
+                HttpStream::Inerte => write!(f, "HttpStream::Inerte"),
+            }
         }
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
 impl std::io::Read for HttpStream {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self {
@@ -144,6 +175,7 @@ impl std::io::Read for HttpStream {
         }
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
 impl std::io::Write for HttpStream {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         match self {
@@ -158,6 +190,31 @@ impl std::io::Write for HttpStream {
         }
     }
 }
+#[cfg(target_arch = "wasm32")]
+impl std::io::Read for HttpStream {
+    fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "http stream no disponible en wasm32",
+        ))
+    }
+}
+#[cfg(target_arch = "wasm32")]
+impl std::io::Write for HttpStream {
+    fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "http stream no disponible en wasm32",
+        ))
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "http stream no disponible en wasm32",
+        ))
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
 impl HttpStream {
     pub fn set_read_timeout(&self, dur: Option<std::time::Duration>) -> std::io::Result<()> {
         match self {
@@ -176,6 +233,27 @@ impl HttpStream {
             HttpStream::Tcp(s) => s.set_nonblocking(nonblocking),
             HttpStream::Tls(s) => s.get_ref().set_nonblocking(nonblocking),
         }
+    }
+}
+#[cfg(target_arch = "wasm32")]
+impl HttpStream {
+    pub fn set_read_timeout(&self, _dur: Option<std::time::Duration>) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "http stream no disponible en wasm32",
+        ))
+    }
+    pub fn set_write_timeout(&self, _dur: Option<std::time::Duration>) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "http stream no disponible en wasm32",
+        ))
+    }
+    pub fn set_nonblocking(&self, _nonblocking: bool) -> std::io::Result<()> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "http stream no disponible en wasm32",
+        ))
     }
 }
 

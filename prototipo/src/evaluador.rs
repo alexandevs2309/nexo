@@ -14,10 +14,14 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread;
 use std::time::Duration;
 
+#[cfg(not(target_arch = "wasm32"))]
 use libloading::Library;
+#[cfg(target_arch = "wasm32")]
+type Library = ();
 
 use crate::cargador::{CargadorModulos, SimbodoExportado};
 use crate::parser::{Expresion, Sentencia, TipoAnotacion};
@@ -306,8 +310,13 @@ pub(crate) struct CanalEstado {
 
 pub(crate) type Canal = Arc<(Mutex<CanalEstado>, Condvar)>;
 pub(crate) type RegistroCanales = Vec<Canal>;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) type JoinHandleResultado = thread::JoinHandle<Result<Valor, String>>;
+#[cfg(target_arch = "wasm32")]
+pub(crate) type JoinHandleResultado = ();
+
 pub(crate) struct RegistroTarea {
-    pub handle: Option<thread::JoinHandle<Result<Valor, String>>>,
+    pub handle: Option<JoinHandleResultado>,
     /// Marca de cancelación solicitada por `cancelar_tarea`. Se consulta en
     /// `esperar_tarea`; no hay puntos de cancelación en bucles de usuario en
     /// esta fase, por lo que la tarea no se detiene a mitad de ejecución.
@@ -5372,6 +5381,7 @@ pub(crate) struct HttpParseError {
     pub status_line: &'static [u8],
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn builtin_http_leer_request(
     stream: &mut crate::valor::HttpStream,
     _peer: &str,
@@ -5390,6 +5400,7 @@ pub(crate) fn builtin_http_leer_request(
     )
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn builtin_http_leer_request_cfg(
     stream: &mut crate::valor::HttpStream,
     _peer: &str,
@@ -5642,6 +5653,7 @@ pub(crate) fn builtin_http_leer_request_cfg(
 }
 
 #[allow(dead_code)]
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn builtin_http_aceptar_simple(
     listener: &std::net::TcpListener,
     _addr: &str,
@@ -5659,6 +5671,7 @@ pub(crate) fn builtin_http_aceptar_simple(
     )
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn builtin_http_aceptar_simple_cfg(
     listener: &std::net::TcpListener,
     _addr: &str,
@@ -5681,6 +5694,7 @@ pub(crate) fn builtin_http_aceptar_simple_cfg(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn builtin_http_aceptar_simple_cfg_tls(
     listener: &std::net::TcpListener,
     _addr: &str,
@@ -5764,6 +5778,7 @@ pub(crate) fn builtin_http_aceptar_simple_cfg_tls(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn cargar_tls_server_config(
     cert_path: &str,
     key_path: &str,
@@ -6177,12 +6192,25 @@ pub(crate) fn iniciar_tarea_args(args: &[Valor]) -> Result<(String, Vec<Valor>),
     Ok((func_name, args[1..].to_vec()))
 }
 
-pub(crate) fn registrar_tarea(handle: std::thread::JoinHandle<Result<Valor, String>>) -> i64 {
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn registrar_tarea(handle: JoinHandleResultado) -> i64 {
     let reg_tareas = tareas_actual();
     let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
     let id = tareas.len();
     tareas.push(RegistroTarea {
         handle: Some(handle),
+        cancelada: AtomicBool::new(false),
+    });
+    id as i64
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn registrar_tarea(_handle: JoinHandleResultado) -> i64 {
+    let reg_tareas = tareas_actual();
+    let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
+    let id = tareas.len();
+    tareas.push(RegistroTarea {
+        handle: None,
         cancelada: AtomicBool::new(false),
     });
     id as i64
@@ -6227,13 +6255,10 @@ pub(crate) fn cancelar_tarea_core(args: &[Valor]) -> Result<Valor, CausaError> {
 /// Devuelve `nulo` si todas finalizan con éxito; propaga el primer error de
 /// tarea (`tarea_fallida` / `tarea_cancelada`) encontrado. Las tareas ya
 /// esperadas se omiten. No cancela tareas en curso.
+#[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::result_large_err, clippy::type_complexity)]
 pub(crate) fn esperar_todas_tareas_core() -> Result<Valor, CausaError> {
-    let pendientes: Vec<(
-        usize,
-        Option<thread::JoinHandle<Result<Valor, String>>>,
-        bool,
-    )> = {
+    let pendientes: Vec<(usize, Option<JoinHandleResultado>, bool)> = {
         let reg = tareas_actual();
         let mut tareas = reg.lock().unwrap_or_else(|e| e.into_inner());
         let mut out = Vec::new();
@@ -6261,6 +6286,15 @@ pub(crate) fn esperar_todas_tareas_core() -> Result<Valor, CausaError> {
         }
     }
     Ok(Valor::Nulo)
+}
+
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::result_large_err)]
+pub(crate) fn esperar_todas_tareas_core() -> Result<Valor, CausaError> {
+    Err(CausaError::NoSoportado {
+        mensaje: "tareas (esperar_todas_tareas) no disponibles en backend wasm32 (sin hilos OS)"
+            .to_string(),
+    })
 }
 
 pub(crate) fn esperar_tarea_core<E>(
@@ -6295,19 +6329,33 @@ pub(crate) fn esperar_tarea_core<E>(
         (handle, cancelada)
     };
     match handle {
-        Some(h) => match h.join() {
-            Ok(Ok(v)) => {
-                if cancelada {
-                    return Err(mk_err(CausaError::TareaCancelada { id }));
+        Some(h) => {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                match h.join() {
+                    Ok(Ok(v)) => {
+                        if cancelada {
+                            return Err(mk_err(CausaError::TareaCancelada { id }));
+                        }
+                        Ok(v)
+                    }
+                    Ok(Err(e)) => Err(mk_err(CausaError::TareaFallida { id, detalle: e })),
+                    Err(_) => Err(mk_err(CausaError::TareaFallida {
+                        id,
+                        detalle: "pánico en tarea".to_string(),
+                    })),
                 }
-                Ok(v)
             }
-            Ok(Err(e)) => Err(mk_err(CausaError::TareaFallida { id, detalle: e })),
-            Err(_) => Err(mk_err(CausaError::TareaFallida {
-                id,
-                detalle: "pánico en tarea".to_string(),
-            })),
-        },
+            #[cfg(target_arch = "wasm32")]
+            {
+                let _ = (h, cancelada);
+                Err(mk_err(CausaError::NoSoportado {
+                    mensaje:
+                        "tareas (esperar_tarea) no disponibles en backend wasm32 (sin hilos OS)"
+                            .to_string(),
+                }))
+            }
+        }
         None => Err(mk_err(CausaError::TareaYaEsperada { id })),
     }
 }
@@ -6330,31 +6378,47 @@ fn evaluar_builtin_concurrencia(
                     columna,
                 ));
             }
-            let env_clone = entorno.clone();
-            let canales_ctx = canales_actual();
-            let tareas_ctx = tareas_actual();
-            let ffi_ctx = ffi_contexto_actual();
-            let handle = thread::spawn(move || {
-                instalar_registros(canales_ctx, tareas_ctx, ffi_ctx);
-                let mut env = env_clone;
-                let argumentos = tarea_args
-                    .into_iter()
-                    .map(|v| Expresion::Literal {
-                        valor: v,
+            #[cfg(target_arch = "wasm32")]
+            {
+                let _ = (tarea_args, &entorno);
+                return Err(err_builtin(
+                    CausaError::NoSoportado {
+                        mensaje:
+                            "tareas (iniciar_tarea) no disponibles en backend wasm32 (sin hilos OS)"
+                                .to_string(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let env_clone = entorno.clone();
+                let canales_ctx = canales_actual();
+                let tareas_ctx = tareas_actual();
+                let ffi_ctx = ffi_contexto_actual();
+                let handle = thread::spawn(move || {
+                    instalar_registros(canales_ctx, tareas_ctx, ffi_ctx);
+                    let mut env = env_clone;
+                    let argumentos = tarea_args
+                        .into_iter()
+                        .map(|v| Expresion::Literal {
+                            valor: v,
+                            linea: 0,
+                            columna: 0,
+                        })
+                        .collect();
+                    let expr = Expresion::Llamada {
+                        nombre: func_name.clone(),
+                        argumentos,
+                        argumentos_tipo: Vec::new(),
                         linea: 0,
                         columna: 0,
-                    })
-                    .collect();
-                let expr = Expresion::Llamada {
-                    nombre: func_name.clone(),
-                    argumentos,
-                    argumentos_tipo: Vec::new(),
-                    linea: 0,
-                    columna: 0,
-                };
-                evaluar_con(&expr, &mut env).map_err(|e| e.to_string())
-            });
-            Ok(Valor::Entero(registrar_tarea(handle)))
+                    };
+                    evaluar_con(&expr, &mut env).map_err(|e| e.to_string())
+                });
+                Ok(Valor::Entero(registrar_tarea(handle)))
+            }
         }
         "esperar_tarea" => esperar_tarea_core(args, |c| err_builtin(c, linea, columna)),
         "cancelar_tarea" => cancelar_tarea_core(args).map_err(|c| err_builtin(c, linea, columna)),
@@ -8272,12 +8336,13 @@ fn evaluar_builtin_http_req(
 
 fn evaluar_builtin_http_servir(
     nombre: &str,
-    args: &[Valor],
+    _args: &[Valor],
     linea: usize,
     columna: usize,
-    entorno: &mut Entorno,
+    _entorno: &mut Entorno,
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
+        #[cfg(not(target_arch = "wasm32"))]
         "http_servir" => {
             if args.len() < 2 || args.len() > 4 {
                 return Err(err_builtin(
@@ -8532,6 +8597,16 @@ fn evaluar_builtin_http_servir(
                 });
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        "http_servir" => {
+            return Err(err_builtin(
+                CausaError::NoSoportado {
+                    mensaje: "http_servir no disponible en backend wasm32".to_string(),
+                },
+                linea,
+                columna,
+            ));
+        }
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
             linea,
@@ -8547,6 +8622,7 @@ fn evaluar_builtin_http_respuesta(
     columna: usize,
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
+        #[cfg(not(target_arch = "wasm32"))]
         "http_responder" => {
             if args.len() != 4 {
                 return Err(err_builtin(
@@ -8634,6 +8710,16 @@ fn evaluar_builtin_http_respuesta(
             };
             http_enviar_respuesta_core(&Valor::ConexionHttp(arc), status, resp_headers, body)
                 .map_err(|c| err_builtin(c, linea, columna))
+        }
+        #[cfg(target_arch = "wasm32")]
+        "http_responder" => {
+            return Err(err_builtin(
+                CausaError::NoSoportado {
+                    mensaje: "http_responder no disponible en backend wasm32".to_string(),
+                },
+                linea,
+                columna,
+            ));
         }
         "http_responder_archivo" => {
             if args.len() != 4 {
@@ -9120,11 +9206,12 @@ fn evaluar_builtin_http_respuesta(
 
 fn evaluar_builtin_http_servidor(
     nombre: &str,
-    args: &[Valor],
+    _args: &[Valor],
     linea: usize,
     columna: usize,
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
+        #[cfg(not(target_arch = "wasm32"))]
         "http_escuchar" => {
             if args.len() != 2 {
                 return Err(err_builtin(
@@ -9183,6 +9270,17 @@ fn evaluar_builtin_http_servidor(
                 }),
             )))
         }
+        #[cfg(target_arch = "wasm32")]
+        "http_escuchar" => {
+            return Err(err_builtin(
+                CausaError::NoSoportado {
+                    mensaje: "http_escuchar no disponible en backend wasm32".to_string(),
+                },
+                linea,
+                columna,
+            ));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         "http_cerrar_servidor" => {
             if args.len() != 1 {
                 return Err(err_builtin(
@@ -9207,6 +9305,17 @@ fn evaluar_builtin_http_servidor(
                 )),
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        "http_cerrar_servidor" => {
+            return Err(err_builtin(
+                CausaError::NoSoportado {
+                    mensaje: "http_cerrar_servidor no disponible en backend wasm32".to_string(),
+                },
+                linea,
+                columna,
+            ));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         "https_escuchar" => {
             if args.len() < 4 || args.len() > 5 {
                 return Err(err_builtin(
@@ -9302,6 +9411,17 @@ fn evaluar_builtin_http_servidor(
                 }),
             )))
         }
+        #[cfg(target_arch = "wasm32")]
+        "https_escuchar" => {
+            return Err(err_builtin(
+                CausaError::NoSoportado {
+                    mensaje: "https_escuchar no disponible en backend wasm32".to_string(),
+                },
+                linea,
+                columna,
+            ));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         "http_aceptar" => {
             if args.len() < 2 || args.len() > 3 {
                 return Err(err_builtin(
@@ -9492,6 +9612,16 @@ fn evaluar_builtin_http_servidor(
                 }),
             )))
         }
+        #[cfg(target_arch = "wasm32")]
+        "http_aceptar" => {
+            return Err(err_builtin(
+                CausaError::NoSoportado {
+                    mensaje: "http_aceptar no disponible en backend wasm32".to_string(),
+                },
+                linea,
+                columna,
+            ));
+        }
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
             linea,
@@ -9613,6 +9743,7 @@ fn evaluar_builtin_http(
             evaluar_builtin_http_respuesta(nombre, args, linea, columna)
         }
 
+        #[cfg(not(target_arch = "wasm32"))]
         "http_siguiente" => {
             if args.is_empty() || args.len() > 3 {
                 return Err(err_builtin(
@@ -9749,6 +9880,16 @@ fn evaluar_builtin_http(
                     Ok(Valor::Logico(false))
                 }
             }
+        }
+        #[cfg(target_arch = "wasm32")]
+        "http_siguiente" => {
+            return Err(err_builtin(
+                CausaError::NoSoportado {
+                    mensaje: "http_siguiente no disponible en backend wasm32".to_string(),
+                },
+                linea,
+                columna,
+            ));
         }
         _ if matches!(
             nombre,
@@ -9951,12 +10092,15 @@ fn resolver_modulo(ruta: &str, base_proyecto: Option<&Path>) -> PathBuf {
     if base.is_file() {
         return base;
     }
-    if let Some(bp) = base_proyecto {
-        if let Some(resuelto) = crate::paquetes::resolver_desde_bloqueo_en(ruta, bp) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if let Some(bp) = base_proyecto {
+            if let Some(resuelto) = crate::paquetes::resolver_desde_bloqueo_en(ruta, bp) {
+                return resuelto;
+            }
+        } else if let Some(resuelto) = crate::paquetes::resolver_desde_bloqueo(ruta) {
             return resuelto;
         }
-    } else if let Some(resuelto) = crate::paquetes::resolver_desde_bloqueo(ruta) {
-        return resuelto;
     }
     let prefijos: Vec<PathBuf> = if let Some(bp) = base_proyecto {
         vec![bp.to_path_buf()]

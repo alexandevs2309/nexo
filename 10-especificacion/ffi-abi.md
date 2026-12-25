@@ -49,6 +49,10 @@ No hay conversión silenciosa entre tipos incompatibles. Tipos no admitidos como
 
 ## 5. Memoria, ownership y seguridad
 
+### 5.1 Limitación wasm32
+
+En `wasm32-unknown-unknown` no hay carga dinámica C ABI ni enlazado `libloading/libffi`. Las primitivas FFI devuelven error tipado/controlado `E1099` (`NoSoportadoEnBackend`) en lugar de panic. El núcleo BASILISCO (léxico/parser/semántica/evaluación/VM) sí compila para ese target; la FFI C queda rechazada hasta un diseño de ABI/host-imports específico.
+
 > **Advertencia:** FFI C ABI es **convencional y no sandbox**. Código nativo erróneo o malicioso puede causar UB, corrupción de memoria, deadlocks o abortar el proceso. No usar con bibliotecas no confiables sin aislamiento por proceso (fuera de alcance).
 
 - **Argumentos texto:** BASILISCO crea un `CString` (UTF-8 NUL-terminated) que vive durante toda la invocación. El callee **no debe** retener, modificar ni liberar ese puntero después de retornar.
@@ -76,6 +80,7 @@ No hay conversión silenciosa entre tipos incompatibles. Tipos no admitidos como
 | E1080 | ErrorInvocacion | Error de invocación/pánico capturado |
 | E1081 | EstadoRecursoInvalido | Estado de recurso inválido |
 | E1082 | Memoria | Error de memoria controlable |
+| E1099 | NoSoportadoEnBackend | Operación FFI no disponible en el backend/target (p. ej. `wasm32`) |
 
 Normalización paridad TW↔VM: categoría `FfiInvalido`, subcausa = código, detalle normaliza ids de runtime.
 
@@ -86,7 +91,8 @@ Normalización paridad TW↔VM: categoría `FfiInvalido`, subcausa = código, de
 | Tree-Walk | SUPPORTED | `prototipo/tests/ffi.rs` (E2E real con cc/libffi/libloading) |
 | VM | SUPPORTED | Mismos casos E2E y paridad TW↔VM |
 | Backend nativo | UNSUPPORTED | Rechazo explícito `BAS-7124` al detectar `cargar_ffi/llamar_ffi/descargar_ffi` |
-| WASM | UNSUPPORTED | Rechazo explícito `BAS-7124` en backend entero/WASM; carga dinámica nativa no aplicable |
+| WASM (backend entero/WASM) | UNSUPPORTED | Rechazo explícito `BAS-7124` en backend entero/WASM; carga dinámica nativa no aplicable |
+| Target `wasm32-unknown-unknown` (core lib) | UNSUPPORTED (rechazo tipado/controlado) | `cargar_ffi/llamar_ffi/descargar_ffi` retornan `CausaFfi::NoSoportadoEnBackend` (E1099), sin panic/UB; `cargo build --target wasm32-unknown-unknown -p basilisco` compila (REC-01-WASM) |
 
 ## 8. Matriz de compatibilidad
 
