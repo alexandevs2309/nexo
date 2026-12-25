@@ -1519,94 +1519,6 @@ fn quitar_comentario(linea: &str) -> &str {
     linea
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parsea_manifiesto_con_dependencias() {
-        let texto = r#"
-# proyecto
-[paquete]
-nombre = "demo"
-version = "0.1.0"
-
-[dependencias]
-matematica = "0.1.0"
-util = { version = "0.2.0", ruta = "../util" }
-"#;
-        let m = parsear_manifiesto(texto).unwrap();
-        assert_eq!(m.paquete.nombre, "demo");
-        assert_eq!(m.paquete.version, "0.1.0");
-        assert_eq!(m.dependencias.len(), 2);
-        assert_eq!(m.dependencias[0].nombre, "matematica");
-        assert_eq!(m.dependencias[0].version, "0.1.0");
-        assert_eq!(m.dependencias[1].ruta.as_deref(), Some("../util"));
-    }
-
-    #[test]
-    fn rechaza_dependencia_duplicada() {
-        let texto = "[paquete]\nnombre = \"demo\"\n\n[dependencias]\na = \"1\"\na = \"2\"\n";
-        let e = parsear_manifiesto(texto).unwrap_err();
-        assert!(e.contains("duplicada"), "{e}");
-    }
-
-    #[test]
-    fn rechaza_nombre_invalido() {
-        let texto = "[paquete]\nnombre = \"demo mal\"\n";
-        let e = parsear_manifiesto(texto).unwrap_err();
-        assert!(e.contains("inválido"), "{e}");
-    }
-
-    #[test]
-    fn rechaza_bloqueo_con_version_desconocida() {
-        let texto = "version = 99\n";
-        let e = parsear_bloqueo(texto).unwrap_err();
-        assert!(e.contains("no soportada"), "{e}");
-    }
-
-    #[test]
-    fn rechaza_bloqueo_sin_version() {
-        let texto = "[[dependencia]]\nnombre = \"a\"\nversion = \"1\"\nruta = \"a.bsk\"\n";
-        let e = parsear_bloqueo(texto).unwrap_err();
-        assert!(e.contains("falta 'version'"), "{e}");
-    }
-
-    #[test]
-    fn rechaza_dependencia_duplicada_en_bloqueo() {
-        let texto = "version = 1\n\n[[dependencia]]\nnombre = \"a\"\nversion = \"1\"\nruta = \"a.bsk\"\n\n[[dependencia]]\nnombre = \"a\"\nversion = \"1\"\nruta = \"a.bsk\"\n";
-        let e = parsear_bloqueo(texto).unwrap_err();
-        assert!(e.contains("duplicada"), "{e}");
-    }
-
-    #[test]
-    fn bloqueo_ida_y_vuelta() {
-        let resueltas = vec![DependenciaResuelta {
-            nombre: "matematica".to_string(),
-            version: "0.1.0".to_string(),
-            ruta: PathBuf::from("paquetes/matematica/lib.bsk"),
-            hash: String::new(),
-            verificado: false,
-            registro: None,
-            key_id: None,
-            firma: None,
-            nonce: None,
-            expira: None,
-            published_at: None,
-        }];
-        let base = std::env::temp_dir().join(format!(
-            "basilisco-bloqueo-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        fs::create_dir_all(&base).unwrap();
-        escribir_bloqueo(&base, &resueltas).unwrap();
-        let leidas = leer_bloqueo(&base).unwrap().unwrap();
-        assert_eq!(leidas, resueltas);
-        fs::remove_dir_all(&base).ok();
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct VersionSem {
     major: u64,
@@ -2292,5 +2204,93 @@ impl ConfigRegistros {
             self.predeterminado = self.registros.keys().next().cloned();
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parsea_manifiesto_con_dependencias() {
+        let texto = r#"
+# proyecto
+[paquete]
+nombre = "demo"
+version = "0.1.0"
+
+[dependencias]
+matematica = "0.1.0"
+util = { version = "0.2.0", ruta = "../util" }
+"#;
+        let m = parsear_manifiesto(texto).unwrap();
+        assert_eq!(m.paquete.nombre, "demo");
+        assert_eq!(m.paquete.version, "0.1.0");
+        assert_eq!(m.dependencias.len(), 2);
+        assert_eq!(m.dependencias[0].nombre, "matematica");
+        assert_eq!(m.dependencias[0].version, "0.1.0");
+        assert_eq!(m.dependencias[1].ruta.as_deref(), Some("../util"));
+    }
+
+    #[test]
+    fn rechaza_dependencia_duplicada() {
+        let texto = "[paquete]\nnombre = \"demo\"\n\n[dependencias]\na = \"1\"\na = \"2\"\n";
+        let e = parsear_manifiesto(texto).unwrap_err();
+        assert!(e.contains("duplicada"), "{e}");
+    }
+
+    #[test]
+    fn rechaza_nombre_invalido() {
+        let texto = "[paquete]\nnombre = \"demo mal\"\n";
+        let e = parsear_manifiesto(texto).unwrap_err();
+        assert!(e.contains("inválido"), "{e}");
+    }
+
+    #[test]
+    fn rechaza_bloqueo_con_version_desconocida() {
+        let texto = "version = 99\n";
+        let e = parsear_bloqueo(texto).unwrap_err();
+        assert!(e.contains("no soportada"), "{e}");
+    }
+
+    #[test]
+    fn rechaza_bloqueo_sin_version() {
+        let texto = "[[dependencia]]\nnombre = \"a\"\nversion = \"1\"\nruta = \"a.bsk\"\n";
+        let e = parsear_bloqueo(texto).unwrap_err();
+        assert!(e.contains("falta 'version'"), "{e}");
+    }
+
+    #[test]
+    fn rechaza_dependencia_duplicada_en_bloqueo() {
+        let texto = "version = 1\n\n[[dependencia]]\nnombre = \"a\"\nversion = \"1\"\nruta = \"a.bsk\"\n\n[[dependencia]]\nnombre = \"a\"\nversion = \"1\"\nruta = \"a.bsk\"\n";
+        let e = parsear_bloqueo(texto).unwrap_err();
+        assert!(e.contains("duplicada"), "{e}");
+    }
+
+    #[test]
+    fn bloqueo_ida_y_vuelta() {
+        let resueltas = vec![DependenciaResuelta {
+            nombre: "matematica".to_string(),
+            version: "0.1.0".to_string(),
+            ruta: PathBuf::from("paquetes/matematica/lib.bsk"),
+            hash: String::new(),
+            verificado: false,
+            registro: None,
+            key_id: None,
+            firma: None,
+            nonce: None,
+            expira: None,
+            published_at: None,
+        }];
+        let base = std::env::temp_dir().join(format!(
+            "basilisco-bloqueo-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        fs::create_dir_all(&base).unwrap();
+        escribir_bloqueo(&base, &resueltas).unwrap();
+        let leidas = leer_bloqueo(&base).unwrap().unwrap();
+        assert_eq!(leidas, resueltas);
+        fs::remove_dir_all(&base).ok();
     }
 }
