@@ -108,24 +108,26 @@ Normalización paridad TW↔VM: categoría `FfiInvalido`, subcausa = código, de
 ## 9. Ejemplo mínimo (Linux)
 
 ```c
-// suma.c
+// ffi_ejemplo.c
 long long sumar(long long a, long long b) { return a + b; }
+double al_cuadrado(double x) { return x * x; }
 ```
 
 ```bash
-cc -shared -fPIC -o libsuma.so suma.c
+cc -shared -fPIC -o libffi_ejemplo.so ffi_ejemplo.c
 ```
 
 ```bsk
 funcion main() -> entero {
-  sea lib = cargar_ffi("./libsuma.so")
-  sea r = llamar_ffi(lib, "sumar", [20, 22], "entero")
+  sea lib = cargar_ffi("./libffi_ejemplo.so")
+  sea r_entero = llamar_ffi(lib, "sumar", [20, 22], "entero")
+  sea r_real = llamar_ffi(lib, "al_cuadrado", [64.0], "real")
   descargar_ffi(lib)
-  retornar r
+  retornar 0
 }
 ```
 
-> La firma BASILISCO debe coincidir exactamente con la firma C. Un mismatch puede causar UB nativo.
+> La lista de argumentos es un literal `[...]` de BASILISCO (árreglo/lista). `[64.0]` es una lista válida de un elemento de tipo `real`. La firma BASILISCO debe coincidir exactamente con la firma C. Un mismatch puede causar UB nativo.
 
 ## 10. Limitaciones
 
