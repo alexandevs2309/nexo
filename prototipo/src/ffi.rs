@@ -6,17 +6,17 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::atomic::AtomicI64;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 
 #[cfg(not(target_arch = "wasm32"))]
 use libloading::Library;
 #[cfg(not(target_arch = "wasm32"))]
-use std::ffi::{CStr, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_void};
 #[cfg(not(target_arch = "wasm32"))]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use crate::valor::Valor;
+use crate::valor::{FACTOR_ESCALA, Valor};
 
 /// Causa tipada de error FFI. Cada variante tiene código de diagnóstico estable.
 #[derive(Debug, Clone, PartialEq)]
@@ -513,4 +513,3 @@ mod tests {
         assert!(matches!(r, Err(CausaFfi::NoSoportadoEnBackend { .. })));
     }
 }
-

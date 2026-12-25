@@ -8334,12 +8334,13 @@ fn evaluar_builtin_http_req(
     http_req_builtin_core(nombre, args).map_err(|c| err_builtin(c, linea, columna))
 }
 
+#[allow(unused_variables)]
 fn evaluar_builtin_http_servir(
     nombre: &str,
-    _args: &[Valor],
+    args: &[Valor],
     linea: usize,
     columna: usize,
-    _entorno: &mut Entorno,
+    entorno: &mut Entorno,
 ) -> Result<Valor, ErrorEjecucion> {
     match nombre {
         #[cfg(not(target_arch = "wasm32"))]
@@ -9204,9 +9205,10 @@ fn evaluar_builtin_http_respuesta(
     }
 }
 
+#[allow(unused_variables)]
 fn evaluar_builtin_http_servidor(
     nombre: &str,
-    _args: &[Valor],
+    args: &[Valor],
     linea: usize,
     columna: usize,
 ) -> Result<Valor, ErrorEjecucion> {
