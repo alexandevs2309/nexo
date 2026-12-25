@@ -17,6 +17,7 @@ WORKDIR /app
 COPY --from=build /app/prototipo/target/release/bsk /usr/local/bin/bsk
 COPY --from=build /app/prototipo/target/release/basilisco-playground /usr/local/bin/basilisco-playground
 ENV PORT=8787
+ENV BASILISCO_BIN=/usr/local/bin/bsk
 EXPOSE 8787
 USER playground
 CMD ["basilisco-playground"]
