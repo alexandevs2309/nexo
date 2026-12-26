@@ -1,9 +1,10 @@
 [package]
 name = "basilisco"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2024"
 rust-version = "1.94"
-description = "Intérprete y toolchain del lenguaje de programación BASILISCO"
+description = "BASILISCO: lenguaje de programación en español y toolchain en Rust (perfil v0.4). VM MIR y Tree-Walk, CLI, módulos y LSP/DAP."
+homepage = "https://basilisco.lat"
 license = "Apache-2.0"
 repository = "https://github.com/alexandevs2309/nexo"
 documentation = "https://docs.rs/basilisco"

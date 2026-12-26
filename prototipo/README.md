@@ -2,7 +2,8 @@
 
 BASILISCO es un lenguaje de programación con sintaxis orientada al español y una toolchain escrita en Rust. El crate `basilisco` publica el intérprete, la CLI `bsk` y componentes asociados para ejecutar, validar, formatear y trabajar con proyectos BASILISCO.
 
-> **Estado de versión:** este README describe la línea `0.8.0`. BASILISCO 0.8.0 está publicada en crates.io y tiene release en GitHub. No se debe asumir que capacidades pendientes o no certificadas estén disponibles en producción.
+> **Estado de versión:** `prototipo/Cargo.toml` declara `0.8.2` (en preparación, **aún no publicada**). La última versión publicada en crates.io y GitHub Releases es `0.8.1`. No se debe asumir que capacidades pendientes o no certificadas estén disponibles en producción.
+> **Sitio oficial:** [https://basilisco.lat/](https://basilisco.lat/) · [Documentación](https://basilisco.lat/docs/intro/) · [Playground](https://basilisco.lat/playground) · [Instaladores](https://basilisco.lat/install/)
 
 ## Qué incluye
 
@@ -22,21 +23,23 @@ BASILISCO es un lenguaje de programación con sintaxis orientada al español y u
 
 ### Binario Linux x86_64 (sin Cargo, verificado)
 
-Descarga desde [GitHub Release v0.8.0](https://github.com/alexandevs2309/nexo/releases/tag/v0.8.0):
+Descarga desde [GitHub Release v0.8.1](https://github.com/alexandevs2309/nexo/releases/tag/v0.8.1) (última release publicada):
 
 ```sh
-sha256sum -c basilisco-0.8.0-linux-x86_64.tar.gz.sha256
-tar -xzf basilisco-0.8.0-linux-x86_64.tar.gz
-cd basilisco-0.8.0-linux-x86_64
+sha256sum -c basilisco-0.8.1-linux-x86_64.tar.gz.sha256
+tar -xzf basilisco-0.8.1-linux-x86_64.tar.gz
+cd basilisco-0.8.1-linux-x86_64
 ./install.sh            # o ./install.sh ~/.local
 ```
 
 > Verificado por smoke test en Linux x86_64 (build desde tag v0.8.0, PATH limpio, `bsk --version` y ejecución de `hola.bsk`). macOS/Windows: sin binario certificado/publicado en esta release.
 
+También disponible con el instalador oficial: `curl -fsSL https://basilisco.lat/get-basilisco.sh | bash`.
+
 ### Desde crates.io (requiere Rust)
 
 ```sh
-cargo install basilisco --version 0.8.0
+cargo install basilisco --version 0.8.1
 ```
 
 ### Desde el repositorio (requiere Rust)
