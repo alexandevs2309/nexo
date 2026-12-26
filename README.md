@@ -7,6 +7,16 @@
 ## Propósito
 Preparar una base extensa para desarrollar BASILISCO como lenguaje multipropósito, con una experiencia de programación orientada al español, rigor técnico, interoperabilidad y evolución gradual.
 
+## Sitio oficial y recursos
+
+- **Web oficial:** [https://basilisco.lat/](https://basilisco.lat/) — documentación, ejemplos, estado del proyecto e instaladores.
+- **Documentación:** [https://basilisco.lat/docs/intro/](https://basilisco.lat/docs/intro/) · **Ruta de aprendizaje:** [https://basilisco.lat/learn/intro](https://basilisco.lat/learn/intro)
+- **Playground (ejecución real con `bsk` 0.8.1):** [https://basilisco.lat/playground](https://basilisco.lat/playground)
+- **Descargas e instaladores:** [https://basilisco.lat/install/](https://basilisco.lat/install/) — `curl -fsSL https://basilisco.lat/get-basilisco.sh | bash` (Linux/macOS), `irm https://basilisco.lat/get-basilisco.ps1 | iex` (Windows).
+- **Crate:** [https://crates.io/crates/basilisco](https://crates.io/crates/basilisco) · **Documentación del crate:** [https://docs.rs/basilisco](https://docs.rs/basilisco)
+
+> BASILISCO es un proyecto independiente de *Basilisk C* y de *Basilisk (BSK)*.
+
 ## Licencia
 El código de BASILISCO se distribuye bajo **Apache-2.0**. Consulta el archivo [LICENSE](LICENSE) y [ADR-0016](00-gobernanza/adr/ADR-0016-licencia-apache-2.0.md). La licencia no concede derechos de uso de la marca BASILISCO.
 
