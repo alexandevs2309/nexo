@@ -779,6 +779,59 @@ mod fase11_ffi_contexto_tests {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static SALIDA_CAPTURA: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Inicia captura de salida estándar (mostrar/imprimir) para el hilo actual.
+pub fn iniciar_captura_salida() {
+    #[cfg(target_arch = "wasm32")]
+    SALIDA_CAPTURA.with(|s| *s.borrow_mut() = Some(String::new()));
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // no-op en host: la salida va a stdout
+    }
+}
+
+/// Toma y limpia la salida capturada.
+pub fn tomar_salida_capturada() -> String {
+    #[cfg(target_arch = "wasm32")]
+    {
+        return SALIDA_CAPTURA.with(|s| s.borrow_mut().take().unwrap_or_default());
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        String::new()
+    }
+}
+
+fn emitir_salida(texto: &str, salto: bool) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut capturado = false;
+        SALIDA_CAPTURA.with(|s| {
+            if let Some(buf) = s.borrow_mut().as_mut() {
+                buf.push_str(texto);
+                if salto {
+                    buf.push('\n');
+                }
+                capturado = true;
+            }
+        });
+        if capturado {
+            return;
+        }
+    }
+    if salto {
+        println!("{texto}");
+    } else {
+        print!("{texto}");
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+    }
+}
+
 /// Nombres reservados que no pueden reutilizarse como funciones de usuario.
 pub const NOMBRES_RESERVADOS: &[&str] = &[
     "si",
@@ -2598,11 +2651,11 @@ impl Entorno {
                 }
                 Sentencia::Mostrar { valor, .. } => {
                     let v = evaluar_con(&valor, self)?;
-                    println!("{v}");
+                    emitir_salida(&v.to_string(), true);
                 }
                 Sentencia::MostrarSinSalto { valor, .. } => {
                     let v = evaluar_con(&valor, self)?;
-                    print!("{v}");
+                    emitir_salida(&v.to_string(), false);
                 }
                 Sentencia::Funcion {
                     nombre,
@@ -3184,11 +3237,11 @@ impl Entorno {
                 }
                 Sentencia::Mostrar { valor, .. } => {
                     let v = evaluar_con(&valor, self)?;
-                    println!("{v}");
+                    emitir_salida(&v.to_string(), true);
                 }
                 Sentencia::MostrarSinSalto { valor, .. } => {
                     let v = evaluar_con(&valor, self)?;
-                    print!("{v}");
+                    emitir_salida(&v.to_string(), false);
                 }
                 Sentencia::Retorno { linea, columna, .. } => {
                     return Err(error(CausaError::RetornarFueraDeBloque, linea, columna));

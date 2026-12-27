@@ -40,6 +40,8 @@ pub mod simbodo;
 pub mod token;
 pub mod valor;
 pub mod vm;
+#[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+pub mod web;
 
 pub use evaluador::{CausaError, Entorno, ErrorEjecucion, evaluar};
 pub use lexer::Lexer;

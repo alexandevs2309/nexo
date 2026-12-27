@@ -16,3 +16,4 @@ ejemplos/punto_venta/main.rs
 # Artefactos locales / validaciones no-release
 dist/
 commercium/
+prototipo/web/pkg/

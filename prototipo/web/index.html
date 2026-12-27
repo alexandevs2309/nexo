@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BASILISCO Web (REC-02)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    textarea { width: 100%; min-height: 220px; font-family: ui-monospace, monospace; }
+    pre { background: #111; color: #eee; padding: 1rem; white-space: pre-wrap; }
+    button { padding: .6rem 1rem; }
+  </style>
+</head>
+<body>
+  <h1>BASILISCO Web — REC-02 spike</h1>
+  <p>Ejecuta BASILISCO en el navegador (wasm32). Requiere generar <code>web/pkg</code> con <code>wasm-pack</code>.</p>
+  <textarea id="src">funcion main() -> entero {
+  mostrar("hola desde BASILISCO wasm")
+  retornar 0
+}</textarea>
+  <p><button id="run">Ejecutar</button> <span id="ver"></span></p>
+  <h3>Resultado</h3>
+  <pre id="out">Cargando...</pre>
+  <script type="module">
+    const out = document.getElementById('out');
+    const ver = document.getElementById('ver');
+    try {
+      const mod = await import('./pkg/basilisco.js');
+      await mod.default();
+      ver.textContent = 'basilisco ' + mod.version();
+      out.textContent = 'Listo.';
+      document.getElementById('run').onclick = () => {
+        const r = JSON.parse(mod.ejecutar_fuente(document.getElementById('src').value));
+        out.textContent = JSON.stringify(r, null, 2);
+      };
+    } catch (e) {
+      out.textContent = 'No se pudo cargar pkg/. Genera con: wasm-pack build --target web --out-dir web/pkg -- --features wasm-web\n\n' + e;
+    }
+  </script>
+</body>
+</html>

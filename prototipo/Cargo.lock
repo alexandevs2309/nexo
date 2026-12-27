@@ -166,6 +166,7 @@ dependencies = [
  "unicode-normalization",
  "ureq",
  "uuid",
+ "wasm-bindgen",
  "zip",
 ]
 
