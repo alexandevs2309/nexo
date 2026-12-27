@@ -23,14 +23,14 @@ Permitir que programas BASILISCO ejecutados en wasm32 (feature `wasm-web`) llame
 | `web_fetch_texto(url)` | texto -> texto | `XMLHttpRequest` sync (GET) | Implementado (sync, puede congelar UI; limitado CORS) |
 
 ## Fetch async real (recomendado hoy)
-- Patrón soportado: JS hace `await fetch(...)` (async real, no congela) y pasa el resultado a BASILISCO con `invocar_funcion_con_args_async(...)`.
+- Patrón soportado (recomendado): JS hace `await fetch(...)` (async real, no congela) y pasa el resultado a BASILISCO con `invocar_funcion_con_args_async(...)`.
 - Demo: `prototipo/web/demo-fetch-async.html`.
 - `web_fetch_texto` (sync) queda como utilidad simple para demos/same-origin.
 
-## Capacidades planificadas (no implementadas)
-| Capacidad | Builtin candidato | Nota |
-|---|---|---|
-| fetch async dentro de BASILISCO | `web_fetch_await(url)` | Requiere runtime/VM async o suspensión (rediseño grande) |
+## Decisión (futuro, no bloqueante)
+- **Fetch async dentro de BASILISCO** (`web_fetch_*` que espere una Promise desde código BASILISCO) se deja como **mejora futura**.
+- **No es necesario ahora**: el patrón JS async + pasar resultado a BASILISCO cubre el caso real sin congelar UI.
+- Si se retoma, requiere ruta de ejecución async en VM/runtime wasm-web (cambio de núcleo, riesgo medio). No implementar sin diseño previo.
 | timers/eventos | `web_set_timeout` etc. | Requiere integración con event loop (REC-06) |
 | DOM avanzado | `web_dom_*` (eventos/attrs/nodos) | Requiere modelo de handles/seguridad |
 
