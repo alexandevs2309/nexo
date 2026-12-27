@@ -25,15 +25,16 @@ fn escapar_json(s: &str) -> String {
     out
 }
 
-fn json_result(resultado: Result<(String, String), (String, String)>) -> String {
+fn json_result(resultado: Result<(String, String, String), (String, String)>) -> String {
     match resultado {
-        Ok((salida_vm, valor)) => {
+        Ok((salida_vm, valor, tipo)) => {
             let salida = crate::evaluador::tomar_salida_capturada();
             let salida_final = if salida.is_empty() { salida_vm } else { salida };
             format!(
-                "{{\"ok\":true,\"salida\":\"{}\",\"resultado\":\"{}\"}}",
+                "{{\"ok\":true,\"salida\":\"{}\",\"resultado\":\"{}\",\"resultado_tipo\":\"{}\"}}",
                 escapar_json(&salida_final),
-                escapar_json(&valor)
+                escapar_json(&valor),
+                escapar_json(&tipo)
             )
         }
         Err((salida_vm, error)) => {
@@ -117,7 +118,7 @@ fn ejecutar_fuente_interno(
     codigo: &str,
     nombre_funcion: &str,
     args: &[crate::Valor],
-) -> Result<(String, String), (String, String)> {
+) -> Result<(String, String, String), (String, String)> {
     let tokens = Lexer::nuevo(codigo)
         .tokenizar()
         .map_err(|e| (String::new(), e.to_string()))?;
@@ -145,13 +146,10 @@ fn ejecutar_fuente_interno(
         .ejecutar_indice(idx, args)
         .map_err(|e| (maquina.salida().join(""), e.to_string()))?;
     let salida_vm = maquina.salida().join("");
-    Ok((
-        salida_vm,
-        match valor {
-            Some(v) => v.to_string(),
-            None => "nulo".to_string(),
-        },
-    ))
+    Ok(match valor {
+        Some(v) => (salida_vm, v.to_string(), v.nombre_tipo().to_string()),
+        None => (salida_vm, "nulo".to_string(), "nulo".to_string()),
+    })
 }
 
 /// Versión async (Promise) para integración JS moderna.
