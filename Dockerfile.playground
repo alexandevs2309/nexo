@@ -2,11 +2,18 @@
 FROM rust:1-slim-bookworm AS build
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential pkg-config libffi-dev ca-certificates \
+    build-essential pkg-config libffi-dev ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
+RUN rustup target add wasm32-unknown-unknown
+RUN curl -sSfL https://github.com/rustwasm/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz \
+  | tar xz -C /tmp \
+  && mv /tmp/wasm-pack-v0.13.1-x86_64-unknown-linux-musl/wasm-pack /usr/local/bin/wasm-pack \
+  && chmod +x /usr/local/bin/wasm-pack
 COPY prototipo ./prototipo
-# Build only the playground API and bsk runtime
+# Build runtime + playground API
 RUN cargo build --release --manifest-path prototipo/Cargo.toml --bin bsk --bin basilisco-playground
+# Build WASM web pkg (client playground)
+RUN cd prototipo && wasm-pack build --target web --out-dir web/pkg -- --features wasm-web
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -16,8 +23,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY --from=build /app/prototipo/target/release/bsk /usr/local/bin/bsk
 COPY --from=build /app/prototipo/target/release/basilisco-playground /usr/local/bin/basilisco-playground
+COPY --from=build /app/prototipo/web /app/web
 ENV PORT=8787
 ENV BASILISCO_BIN=/usr/local/bin/bsk
+ENV PLAYGROUND_WEB_DIR=/app/web
 EXPOSE 8787
 USER playground
 CMD ["basilisco-playground"]
