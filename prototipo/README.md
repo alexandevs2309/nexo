@@ -2,7 +2,7 @@
 
 BASILISCO es un lenguaje de programación con sintaxis orientada al español y una toolchain escrita en Rust. El crate `basilisco` publica el intérprete, la CLI `bsk` y componentes asociados para ejecutar, validar, formatear y trabajar con proyectos BASILISCO.
 
-> **Estado de versión:** `prototipo/Cargo.toml` declara `0.8.2` (en preparación, **aún no publicada**). La última versión publicada en crates.io y GitHub Releases es `0.8.1`. No se debe asumir que capacidades pendientes o no certificadas estén disponibles en producción.
+> **Estado de versión:** este README describe la línea `0.8.2`. BASILISCO 0.8.2 está publicada en crates.io y tiene release/tag `v0.8.2` en GitHub. No se debe asumir que capacidades pendientes o no certificadas estén disponibles en producción.
 > **Sitio oficial:** [https://basilisco.lat/](https://basilisco.lat/) · [Documentación](https://basilisco.lat/docs/intro/) · [Playground](https://basilisco.lat/playground) · [Instaladores](https://basilisco.lat/install/)
 
 ## Qué incluye
