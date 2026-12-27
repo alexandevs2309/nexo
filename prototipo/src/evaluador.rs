@@ -467,6 +467,7 @@ pub(crate) fn llamar_funcion_en_contexto(
 /// Instala registros compartidos por una tarea hija/nieta del mismo run.
 /// Se marca como gestionado para que `asegurar_contexto_ejecucion` lo preserve
 /// (propagación correcta) y no lo confunda con un fallback lazy.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn instalar_registros(
     canales: Arc<Mutex<RegistroCanales>>,
     tareas: Arc<Mutex<RegistroTareas>>,
@@ -6205,6 +6206,7 @@ pub(crate) fn registrar_tarea(handle: JoinHandleResultado) -> i64 {
 }
 
 #[cfg(target_arch = "wasm32")]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn registrar_tarea(_handle: JoinHandleResultado) -> i64 {
     let reg_tareas = tareas_actual();
     let mut tareas = reg_tareas.lock().unwrap_or_else(|e| e.into_inner());
@@ -6513,11 +6515,19 @@ fn evaluar_builtin_entrada(
 }
 
 #[allow(clippy::result_large_err)]
+#[cfg_attr(target_arch = "wasm32", allow(unreachable_code))]
 pub(crate) fn fs_builtin_core(
     nombre: &str,
     args: &[Valor],
     ruta_validada: Option<&str>,
 ) -> Result<Valor, CausaError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (args, ruta_validada);
+        return Err(CausaError::NoSoportado {
+            mensaje: format!("{nombre} no disponible en backend wasm32 (sin sistema de archivos)"),
+        });
+    }
     match nombre {
         "existe_archivo" => {
             if args.len() != 1 {
@@ -7466,7 +7476,15 @@ fn evaluar_builtin_tiempo(
 }
 
 #[allow(clippy::result_large_err)]
+#[cfg_attr(target_arch = "wasm32", allow(unreachable_code))]
 pub(crate) fn archivo_abrir_core(ruta: &str, modo: &str) -> Result<Valor, CausaError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (ruta, modo);
+        return Err(CausaError::NoSoportado {
+            mensaje: "abrir no disponible en backend wasm32 (sin sistema de archivos)".to_string(),
+        });
+    }
     let file_result = match modo {
         "leer" => std::fs::File::open(ruta),
         "escribir" => std::fs::OpenOptions::new()
@@ -7521,7 +7539,15 @@ pub(crate) fn archivo_abrir_core(ruta: &str, modo: &str) -> Result<Valor, CausaE
 }
 
 #[allow(clippy::result_large_err)]
+#[cfg_attr(target_arch = "wasm32", allow(unreachable_code))]
 pub(crate) fn archivo_handle_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = args;
+        return Err(CausaError::NoSoportado {
+            mensaje: format!("{nombre} no disponible en backend wasm32 (sin sistema de archivos)"),
+        });
+    }
     match nombre {
         "leer_linea" => {
             if args.len() != 1 {
@@ -8176,6 +8202,7 @@ fn evaluar_builtin_colecciones_util(
 }
 
 #[allow(clippy::result_large_err)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn http_enviar_respuesta_core(
     conn_val: &Valor,
     status: u16,

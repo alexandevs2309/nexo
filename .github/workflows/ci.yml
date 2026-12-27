@@ -42,6 +42,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
         working-directory: prototipo
+      - name: Build wasm32 (núcleo)
+        run: cargo build --target wasm32-unknown-unknown -p basilisco
+        working-directory: prototipo
       - name: Compilar
         run: cargo build --bins --verbose
         working-directory: prototipo

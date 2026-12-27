@@ -6,8 +6,12 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::LazyLock;
+use std::sync::atomic::AtomicI64;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 
 #[cfg(not(target_arch = "wasm32"))]
 use libloading::Library;
@@ -16,7 +20,9 @@ use std::ffi::{CStr, CString, c_char, c_void};
 #[cfg(not(target_arch = "wasm32"))]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use crate::valor::{FACTOR_ESCALA, Valor};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::valor::FACTOR_ESCALA;
+use crate::valor::Valor;
 
 /// Causa tipada de error FFI. Cada variante tiene código de diagnóstico estable.
 #[derive(Debug, Clone, PartialEq)]
