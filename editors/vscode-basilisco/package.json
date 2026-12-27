@@ -4,6 +4,7 @@
   "description": "Soporte de BASILISCO para Visual Studio Code: sintaxis, diagnósticos, LSP, DAP, navegación, formateo y comandos.",
   "version": "0.4.0",
   "publisher": "alexandevs",
+  "icon": "icons/basilisco-marketplace.png",
   "engines": {
     "vscode": "^1.85.0"
   },
