@@ -2,6 +2,8 @@
 
 Estado: base implementada (REC-02 spike + hardening REC-03). No es Fase 16 ni certificación de estabilidad.
 
+> Gate activo: no avanzar a framework hasta cerrar `10-especificacion/wasm-gate-framework.md`.
+
 ## Dos caminos WASM (no confundir)
 
 - **A) WASM codegen (AOT, experimental)**: `backend_wasm.rs` genera Rust desde MIR y compila a `wasm32-unknown-unknown` (subconjunto entero/lógico, export C). Backend de compilación.
