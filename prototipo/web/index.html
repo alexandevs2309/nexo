@@ -24,6 +24,7 @@
       <select id="ejemplo">
         <option value="hola">Hola mundo</option>
         <option value="suma">Suma</option>
+        <option value="fetch">Fetch web (mismo origen)</option>
         <option value="error">Error semántico</option>
       </select>
     </label>
@@ -40,6 +41,7 @@
     const ejemplos = {
       hola: `funcion main() -> entero {\n  mostrar("hola desde BASILISCO wasm")\n  retornar 0\n}`,
       suma: `funcion main() -> entero {\n  sea total = 2 + 40\n  mostrar(total)\n  retornar total\n}`,
+      fetch: `funcion main() -> entero {\n  sea txt = web_fetch_texto("./index.html")\n  mostrar("bytes/letras recibidos:")\n  mostrar(longitud(txt))\n  retornar 0\n}`,
       error: `funcion main() -> entero {\n  sea x = no_existe\n  retornar 0\n}`
     };
     const src = document.getElementById('src');

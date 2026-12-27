@@ -921,6 +921,7 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "web_storage_guardar",
     "web_dom_obtener_texto",
     "web_dom_poner_texto",
+    "web_fetch_texto",
     "http_get",
     "http_post",
     "http_escuchar",
@@ -5365,6 +5366,7 @@ fn es_builtin(nombre: &str) -> bool {
             | "web_storage_guardar"
             | "web_dom_obtener_texto"
             | "web_dom_poner_texto"
+            | "web_fetch_texto"
             | "http_get"
             | "http_post"
             | "http_escuchar"
@@ -7585,6 +7587,18 @@ export function bsk_dom_set_text(id, value) {
   try { const el = globalThis.document?.getElementById(id); if (el) { el.textContent = value; return true; } return false; }
   catch (e) { return false; }
 }
+export function bsk_fetch_text(url) {
+  try {
+    // Sync XHR: simple para demo/spike. Limitado por CORS y bloquea hilo UI.
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', url, false);
+    xhr.send(null);
+    if (xhr.status >= 200 && xhr.status < 300) return String(xhr.responseText ?? '');
+    return `__BSK_FETCH_ERROR__:HTTP ${xhr.status}`;
+  } catch (e) {
+    return `__BSK_FETCH_ERROR__:${String(e)}`;
+  }
+}
 ")]
     extern "C" {
         #[wasm_bindgen(js_name = bsk_storage_get)]
@@ -7595,6 +7609,8 @@ export function bsk_dom_set_text(id, value) {
         pub fn js_dom_get_text(id: &str) -> String;
         #[wasm_bindgen(js_name = bsk_dom_set_text)]
         pub fn js_dom_set_text(id: &str, value: &str) -> bool;
+        #[wasm_bindgen(js_name = bsk_fetch_text)]
+        pub fn js_fetch_text(url: &str) -> String;
     }
 }
 
@@ -7621,6 +7637,10 @@ pub(crate) fn web_host_dom_get_text(id: &str) -> String {
 #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
 pub(crate) fn web_host_dom_set_text(id: &str, value: &str) -> bool {
     web_host::js_dom_set_text(id, value)
+}
+#[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+pub(crate) fn web_host_fetch_text(url: &str) -> String {
+    web_host::js_fetch_text(url)
 }
 
 fn evaluar_builtin_web(
@@ -7890,6 +7910,60 @@ fn evaluar_builtin_web(
                 Err(err_builtin(
                     CausaError::NoSoportado {
                         mensaje: "web_dom_poner_texto solo disponible en wasm32 (feature wasm-web)"
+                            .to_string(),
+                    },
+                    linea,
+                    columna,
+                ))
+            }
+        }
+        "web_fetch_texto" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let url = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::TipoParametroIncompatible {
+                            funcion: nombre.to_string(),
+                            parametro: "url".to_string(),
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+            {
+                let r = web_host::js_fetch_text(&url);
+                if let Some(err) = r.strip_prefix("__BSK_FETCH_ERROR__:") {
+                    return Err(err_builtin(
+                        CausaError::NoSoportado {
+                            mensaje: format!("web_fetch_texto fallo: {err}"),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+                Ok(Valor::Texto(r))
+            }
+            #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+            {
+                let _ = url;
+                Err(err_builtin(
+                    CausaError::NoSoportado {
+                        mensaje: "web_fetch_texto solo disponible en wasm32 (feature wasm-web)"
                             .to_string(),
                     },
                     linea,

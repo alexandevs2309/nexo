@@ -20,11 +20,12 @@ Permitir que programas BASILISCO ejecutados en wasm32 (feature `wasm-web`) llame
 | `web_storage_guardar(clave, valor)` | texto,texto -> nulo | `localStorage.setItem` | Implementado (sync) |
 | `web_dom_obtener_texto(id)` | texto -> texto | `document.getElementById(...).textContent` | Implementado (sync) |
 | `web_dom_poner_texto(id, valor)` | texto,texto -> nulo | `document.getElementById(...).textContent=` | Implementado (sync) |
+| `web_fetch_texto(url)` | texto -> texto | `XMLHttpRequest` sync (GET) | Implementado (sync, limitado CORS/hilo UI) |
 
 ## Capacidades planificadas (no implementadas)
 | Capacidad | Builtin candidato | Nota |
 |---|---|---|
-| fetch | `web_fetch_texto(url)` | Requiere diseño async/sync (fetch es Promise) |
+| fetch async | `web_fetch_texto_async(url)` | Versión async real (Promise) requiere API async/await en runtime |
 | timers/eventos | `web_set_timeout` etc. | Requiere integración con event loop (REC-06) |
 | DOM avanzado | `web_dom_*` (eventos/attrs/nodos) | Requiere modelo de handles/seguridad |
 

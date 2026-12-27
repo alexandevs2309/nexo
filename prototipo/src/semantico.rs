@@ -956,6 +956,17 @@ impl ContextoSemantico {
                 }
                 TipoSem::Nulo
             }
+            "web_fetch_texto" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Texto
+            }
             "leer" => {
                 aridad(self, 0);
                 TipoSem::Texto

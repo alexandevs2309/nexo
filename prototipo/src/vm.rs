@@ -1907,6 +1907,43 @@ impl MaquinaVirtual {
                 }),
             );
         }
+        self.registrar_nativo(
+            "web_fetch_texto",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 {
+                    return Err(ErrorVm::AsignacionIncompatible {
+                        esperado: "1 argumento".to_string(),
+                        obtenido: format!("{}", args.len()),
+                    });
+                }
+                let url = match &args[0] {
+                    Valor::Texto(s) => s.clone(),
+                    otro => {
+                        return Err(ErrorVm::AsignacionIncompatible {
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        });
+                    }
+                };
+                #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+                {
+                    let r = crate::evaluador::web_host_fetch_text(&url);
+                    if let Some(err) = r.strip_prefix("__BSK_FETCH_ERROR__:") {
+                        return Err(ErrorVm::NoSoportado(format!(
+                            "web_fetch_texto fallo: {err}"
+                        )));
+                    }
+                    Ok(Valor::Texto(r))
+                }
+                #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+                {
+                    let _ = url;
+                    Err(ErrorVm::NoSoportado(
+                        "web_fetch_texto solo disponible en wasm32 (feature wasm-web)".to_string(),
+                    ))
+                }
+            }),
+        );
     }
 
     fn registrar_stdlib_d(&mut self) {
