@@ -900,6 +900,62 @@ impl ContextoSemantico {
                 aridad(self, 0);
                 TipoSem::Entero
             }
+            "web_storage_leer" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Texto
+            }
+            "web_storage_guardar" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Nulo
+            }
+            "web_dom_obtener_texto" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Texto
+            }
+            "web_dom_poner_texto" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Nulo
+            }
             "leer" => {
                 aridad(self, 0);
                 TipoSem::Texto

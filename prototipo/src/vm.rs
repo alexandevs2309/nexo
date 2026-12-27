@@ -1814,6 +1814,99 @@ impl MaquinaVirtual {
                 }
             }),
         );
+        for (nombre, aridad) in [
+            ("web_storage_leer", 1usize),
+            ("web_dom_obtener_texto", 1usize),
+        ] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| {
+                    if args.len() != aridad {
+                        return Err(ErrorVm::AsignacionIncompatible {
+                            esperado: format!("{aridad} argumento(s)"),
+                            obtenido: format!("{}", args.len()),
+                        });
+                    }
+                    let a = match &args[0] {
+                        Valor::Texto(s) => s.clone(),
+                        otro => {
+                            return Err(ErrorVm::AsignacionIncompatible {
+                                esperado: "texto".to_string(),
+                                obtenido: otro.nombre_tipo().to_string(),
+                            });
+                        }
+                    };
+                    #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+                    {
+                        let v = if n == "web_storage_leer" {
+                            crate::evaluador::web_host_storage_get(&a)
+                        } else {
+                            crate::evaluador::web_host_dom_get_text(&a)
+                        };
+                        return Ok(Valor::Texto(v));
+                    }
+                    #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+                    {
+                        let _ = (n.as_str(), a);
+                        Err(ErrorVm::NoSoportado(format!(
+                            "{nombre} solo disponible en wasm32 (feature wasm-web)"
+                        )))
+                    }
+                }),
+            );
+        }
+        for (nombre, _) in [
+            ("web_storage_guardar", 2usize),
+            ("web_dom_poner_texto", 2usize),
+        ] {
+            let n = nombre.to_string();
+            self.registrar_nativo(
+                nombre,
+                std::sync::Arc::new(move |args: &[Valor]| {
+                    if args.len() != 2 {
+                        return Err(ErrorVm::AsignacionIncompatible {
+                            esperado: "2 argumento(s)".to_string(),
+                            obtenido: format!("{}", args.len()),
+                        });
+                    }
+                    let a = match &args[0] {
+                        Valor::Texto(s) => s.clone(),
+                        otro => {
+                            return Err(ErrorVm::AsignacionIncompatible {
+                                esperado: "texto".to_string(),
+                                obtenido: otro.nombre_tipo().to_string(),
+                            });
+                        }
+                    };
+                    let b = match &args[1] {
+                        Valor::Texto(s) => s.clone(),
+                        otro => {
+                            return Err(ErrorVm::AsignacionIncompatible {
+                                esperado: "texto".to_string(),
+                                obtenido: otro.nombre_tipo().to_string(),
+                            });
+                        }
+                    };
+                    #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+                    {
+                        if n == "web_storage_guardar" {
+                            crate::evaluador::web_host_storage_set(&a, &b);
+                        } else {
+                            crate::evaluador::web_host_dom_set_text(&a, &b);
+                        }
+                        return Ok(Valor::Nulo);
+                    }
+                    #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+                    {
+                        let _ = (n.as_str(), a, b);
+                        Err(ErrorVm::NoSoportado(format!(
+                            "{nombre} solo disponible en wasm32 (feature wasm-web)"
+                        )))
+                    }
+                }),
+            );
+        }
     }
 
     fn registrar_stdlib_d(&mut self) {

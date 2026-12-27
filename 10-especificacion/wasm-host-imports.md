@@ -16,14 +16,17 @@ Permitir que programas BASILISCO ejecutados en wasm32 (feature `wasm-web`) llame
 |---|---|---|---|
 | `web_consola_log(texto)` | texto -> nulo | `console.log` | Implementado |
 | `web_ahora_ms()` | () -> entero | `Date.now()` | Implementado |
+| `web_storage_leer(clave)` | texto -> texto | `localStorage.getItem` | Implementado (sync) |
+| `web_storage_guardar(clave, valor)` | texto,texto -> nulo | `localStorage.setItem` | Implementado (sync) |
+| `web_dom_obtener_texto(id)` | texto -> texto | `document.getElementById(...).textContent` | Implementado (sync) |
+| `web_dom_poner_texto(id, valor)` | texto,texto -> nulo | `document.getElementById(...).textContent=` | Implementado (sync) |
 
 ## Capacidades planificadas (no implementadas)
 | Capacidad | Builtin candidato | Nota |
 |---|---|---|
 | fetch | `web_fetch_texto(url)` | Requiere diseño async/sync (fetch es Promise) |
-| storage | `web_storage_leer/claves/escribir` | Requiere política de permisos |
-| DOM | `web_dom_*` | Requiere modelo de handles/seguridad |
 | timers/eventos | `web_set_timeout` etc. | Requiere integración con event loop (REC-06) |
+| DOM avanzado | `web_dom_*` (eventos/attrs/nodos) | Requiere modelo de handles/seguridad |
 
 ## Seguridad
 - Solo capacidades explícitas `web_*`.
