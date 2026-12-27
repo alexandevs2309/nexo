@@ -885,6 +885,21 @@ impl ContextoSemantico {
                 }
                 TipoSem::Nulo
             }
+            "web_consola_log" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Nulo
+            }
+            "web_ahora_ms" => {
+                aridad(self, 0);
+                TipoSem::Entero
+            }
             "leer" => {
                 aridad(self, 0);
                 TipoSem::Texto

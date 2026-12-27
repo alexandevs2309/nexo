@@ -915,6 +915,8 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "ahora",
     "fecha_actual",
     "formatear_fecha",
+    "web_consola_log",
+    "web_ahora_ms",
     "http_get",
     "http_post",
     "http_escuchar",
@@ -5353,6 +5355,8 @@ fn es_builtin(nombre: &str) -> bool {
             | "ahora"
             | "fecha_actual"
             | "formatear_fecha"
+            | "web_consola_log"
+            | "web_ahora_ms"
             | "http_get"
             | "http_post"
             | "http_escuchar"
@@ -6503,12 +6507,20 @@ fn evaluar_builtin_concurrencia(
 }
 
 #[allow(clippy::result_large_err)]
+#[cfg_attr(target_arch = "wasm32", allow(unreachable_code))]
 pub(crate) fn entrada_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
     if !args.is_empty() {
         return Err(CausaError::FirmaInvalida {
             funcion: nombre.to_string(),
             esperado: 0,
             obtenido: args.len(),
+        });
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = nombre;
+        return Err(CausaError::NoSoportado {
+            mensaje: format!("{nombre} no disponible en backend wasm32 (sin stdin)"),
         });
     }
     let mut entrada = String::new();
@@ -7465,9 +7477,18 @@ fn evaluar_builtin_texto(
 }
 
 #[allow(clippy::result_large_err)]
+#[cfg_attr(target_arch = "wasm32", allow(unreachable_code))]
 pub(crate) fn tiempo_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor, CausaError> {
     match nombre {
         "ahora" => {
+            #[cfg(target_arch = "wasm32")]
+            {
+                let _ = args;
+                return Err(CausaError::NoSoportado {
+                    mensaje: "ahora no disponible en backend wasm32 (usar import de host/tiempo)"
+                        .to_string(),
+                });
+            }
             if !args.is_empty() {
                 return Err(CausaError::FirmaInvalida {
                     funcion: nombre.to_string(),
@@ -7478,6 +7499,15 @@ pub(crate) fn tiempo_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor,
             Ok(crate::fechas::ahora())
         }
         "fecha_actual" => {
+            #[cfg(target_arch = "wasm32")]
+            {
+                let _ = args;
+                return Err(CausaError::NoSoportado {
+                    mensaje:
+                        "fecha_actual no disponible en backend wasm32 (usar import de host/tiempo)"
+                            .to_string(),
+                });
+            }
             if !args.is_empty() {
                 return Err(CausaError::FirmaInvalida {
                     funcion: nombre.to_string(),
@@ -7516,6 +7546,102 @@ pub(crate) fn tiempo_builtin_core(nombre: &str, args: &[Valor]) -> Result<Valor,
             Ok(crate::fechas::formatear_fecha(ms, &formato))
         }
         _ => Err(CausaError::VariableNoDefinida(nombre.to_string())),
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+mod web_host {
+    use wasm_bindgen::prelude::*;
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_namespace = console, js_name = log)]
+        pub fn js_console_log(s: &str);
+        #[wasm_bindgen(js_namespace = Date, js_name = now)]
+        pub fn js_date_now() -> f64;
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+pub(crate) fn web_host_log(s: &str) {
+    web_host::js_console_log(s);
+}
+#[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+pub(crate) fn web_host_ahora_ms() -> i64 {
+    web_host::js_date_now() as i64
+}
+
+fn evaluar_builtin_web(
+    nombre: &str,
+    args: &[Valor],
+    linea: usize,
+    columna: usize,
+) -> Result<Valor, ErrorEjecucion> {
+    match nombre {
+        "web_consola_log" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+            {
+                web_host::js_console_log(&args[0].to_string());
+                Ok(Valor::Nulo)
+            }
+            #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+            {
+                let _ = args;
+                Err(err_builtin(
+                    CausaError::NoSoportado {
+                        mensaje: "web_consola_log solo disponible en wasm32 (feature wasm-web)"
+                            .to_string(),
+                    },
+                    linea,
+                    columna,
+                ))
+            }
+        }
+        "web_ahora_ms" => {
+            if !args.is_empty() {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 0,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+            {
+                Ok(Valor::Entero(web_host::js_date_now() as i64))
+            }
+            #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+            {
+                Err(err_builtin(
+                    CausaError::NoSoportado {
+                        mensaje: "web_ahora_ms solo disponible en wasm32 (feature wasm-web)"
+                            .to_string(),
+                    },
+                    linea,
+                    columna,
+                ))
+            }
+        }
+        _ => Err(err_builtin(
+            CausaError::NoSoportado {
+                mensaje: format!("{nombre} no disponible en este backend"),
+            },
+            linea,
+            columna,
+        )),
     }
 }
 
@@ -9988,6 +10114,7 @@ fn evaluar_builtin_http(
         _ if nombre == "http_servir" => {
             evaluar_builtin_http_servir(nombre, args, linea, columna, entorno)
         }
+        _ if nombre.starts_with("web_") => evaluar_builtin_web(nombre, args, linea, columna),
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),
             linea,

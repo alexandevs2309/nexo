@@ -3,39 +3,98 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>BASILISCO Web (REC-02)</title>
+  <title>BASILISCO Playground (Web/WASM)</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
-    textarea { width: 100%; min-height: 220px; font-family: ui-monospace, monospace; }
-    pre { background: #111; color: #eee; padding: 1rem; white-space: pre-wrap; }
-    button { padding: .6rem 1rem; }
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, sans-serif; max-width: 1000px; margin: 1.5rem auto; padding: 0 1rem; background:#0f1115; color:#e7e7e7; }
+    textarea { width: 100%; min-height: 260px; font-family: ui-monospace, SFMono-Regular, monospace; background:#171a21; color:#e7e7e7; border:1px solid #333; border-radius:8px; padding:12px; }
+    pre { background: #171a21; color: #d7f7d7; padding: 1rem; white-space: pre-wrap; border-radius:8px; border:1px solid #333; min-height: 90px; }
+    button, select { padding: .6rem 1rem; border-radius:8px; border:1px solid #444; background:#232733; color:#eee; }
+    .row { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; margin:.75rem 0; }
+    .muted { color:#aaa; font-size:.9rem; }
+    .err { color:#ffb4b4; }
+    .ok { color:#9be29b; }
   </style>
 </head>
 <body>
-  <h1>BASILISCO Web — REC-02 spike</h1>
-  <p>Ejecuta BASILISCO en el navegador (wasm32). Requiere generar <code>web/pkg</code> con <code>wasm-pack</code>.</p>
-  <textarea id="src">funcion main() -> entero {
-  mostrar("hola desde BASILISCO wasm")
-  retornar 0
-}</textarea>
-  <p><button id="run">Ejecutar</button> <span id="ver"></span></p>
-  <h3>Resultado</h3>
-  <pre id="out">Cargando...</pre>
+  <h1>BASILISCO Playground</h1>
+  <p class="muted">Ejecuta en cliente vía WASM (REC-02). Si el paquete WASM no está disponible, usa fallback a <code>/run</code> (API server).</p>
+  <div class="row">
+    <label>Ejemplo:
+      <select id="ejemplo">
+        <option value="hola">Hola mundo</option>
+        <option value="suma">Suma</option>
+        <option value="error">Error semántico</option>
+      </select>
+    </label>
+    <button id="run">Ejecutar</button>
+    <span id="modo" class="muted">Cargando...</span>
+    <span id="ver" class="muted"></span>
+  </div>
+  <textarea id="src"></textarea>
+  <h3>Salida</h3>
+  <pre id="out"></pre>
+  <h3>Resultado / Error</h3>
+  <pre id="res"></pre>
   <script type="module">
+    const ejemplos = {
+      hola: `funcion main() -> entero {\n  mostrar("hola desde BASILISCO wasm")\n  retornar 0\n}`,
+      suma: `funcion main() -> entero {\n  sea total = 2 + 40\n  mostrar(total)\n  retornar total\n}`,
+      error: `funcion main() -> entero {\n  sea x = no_existe\n  retornar 0\n}`
+    };
+    const src = document.getElementById('src');
     const out = document.getElementById('out');
+    const res = document.getElementById('res');
+    const modo = document.getElementById('modo');
     const ver = document.getElementById('ver');
+    const ejemplo = document.getElementById('ejemplo');
+    src.value = ejemplos.hola;
+    ejemplo.onchange = () => { src.value = ejemplos[ejemplo.value]; };
+
+    let wasm = null;
     try {
       const mod = await import('./pkg/basilisco.js');
       await mod.default();
+      wasm = mod;
+      modo.textContent = 'Modo: WASM cliente';
+      modo.className = 'ok';
       ver.textContent = 'basilisco ' + mod.version();
-      out.textContent = 'Listo.';
-      document.getElementById('run').onclick = () => {
-        const r = JSON.parse(mod.ejecutar_fuente(document.getElementById('src').value));
-        out.textContent = JSON.stringify(r, null, 2);
-      };
     } catch (e) {
-      out.textContent = 'No se pudo cargar pkg/. Genera con: wasm-pack build --target web --out-dir web/pkg -- --features wasm-web\n\n' + e;
+      modo.textContent = 'Modo: fallback API /run (WASM no disponible)';
+      modo.className = 'muted';
+      ver.textContent = String(e).slice(0, 120);
     }
+
+    async function runServer(code) {
+      const r = await fetch('/run', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({codigo: code}) });
+      const j = await r.json();
+      if (!r.ok) return { ok:false, salida:'', error: j.error || JSON.stringify(j) };
+      return { ok: j.code === 0, salida: j.stdout || '', error: j.code === 0 ? '' : (j.stderr || `exit ${j.code}`), resultado: j.code === 0 ? String(j.code) : '' };
+    }
+
+    document.getElementById('run').onclick = async () => {
+      out.textContent = 'Ejecutando...';
+      res.textContent = '';
+      try {
+        let r;
+        if (wasm) {
+          r = JSON.parse(wasm.ejecutar_fuente(src.value));
+        } else {
+          r = await runServer(src.value);
+        }
+        out.textContent = r.salida || '';
+        if (r.ok) {
+          res.textContent = `ok\nresultado: ${r.resultado ?? ''}`;
+          res.className = 'ok';
+        } else {
+          res.textContent = r.error || 'error';
+          res.className = 'err';
+        }
+      } catch (e) {
+        res.textContent = String(e);
+        res.className = 'err';
+      }
+    };
   </script>
 </body>
 </html>

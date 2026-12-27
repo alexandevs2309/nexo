@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BASILISCO Framework (REC-07 spike)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+    .card { border:1px solid #ccc; border-radius:10px; padding:1rem; }
+    button { padding:.5rem .9rem; margin-right:.5rem; }
+    pre { background:#f6f6f6; padding:1rem; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h1>BASILISCO Framework — REC-07 spike</h1>
+  <p>Demo mínima: la lógica de render se ejecuta en BASILISCO (WASM). El host JS maneja DOM/eventos/estado.</p>
+  <div id="app" class="card">Cargando...</div>
+  <h3>Fuente BASILISCO (render)</h3>
+  <pre id="src"></pre>
+  <script type="module">
+    import { BasiliscoApp } from './framework.js';
+
+    const source = `
+funcion render(contador: entero) -> texto {
+  retornar "Contador (calculado por BASILISCO): " + texto(contador)
+}`;
+    document.getElementById('src').textContent = source;
+
+    try {
+      const mod = await import('./pkg/basilisco.js');
+      await mod.default();
+
+      const root = document.getElementById('app');
+      const state = { count: 0 };
+
+      function mount() {
+        const program = source + `\nfuncion main() -> entero {\n  mostrar(render(${state.count}))\n  retornar 0\n}`;
+        const r = JSON.parse(mod.ejecutar_fuente(program));
+        if (!r.ok) { root.textContent = r.error; return; }
+        const text = (r.salida || '').trim();
+        root.innerHTML = `<p>${text}</p>
+          <button id="dec">-1</button>
+          <button id="inc">+1</button>
+          <p><small>ABI: ejecutar_fuente() + render() en BASILISCO. Estado/eventos: host JS.</small></p>`;
+        root.querySelector('#inc').onclick = () => { state.count++; mount(); };
+        root.querySelector('#dec').onclick = () => { state.count--; mount(); };
+      }
+      mount();
+    } catch (e) {
+      document.getElementById('app').textContent = 'No se pudo cargar WASM pkg/. Genera pkg con wasm-pack. ' + e;
+    }
+  </script>
+</body>
+</html>

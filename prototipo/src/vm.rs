@@ -1765,7 +1765,55 @@ impl MaquinaVirtual {
                     .map_err(Self::vm_err_desde_causa)
             }),
         );
+        self.registrar_stdlib_web();
         self.registrar_stdlib_d();
+    }
+
+    fn registrar_stdlib_web(&mut self) {
+        self.registrar_nativo(
+            "web_consola_log",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 {
+                    return Err(ErrorVm::AsignacionIncompatible {
+                        esperado: "1 argumento".to_string(),
+                        obtenido: format!("{}", args.len()),
+                    });
+                }
+                #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+                {
+                    crate::evaluador::web_host_log(&args[0].to_string());
+                    Ok(Valor::Nulo)
+                }
+                #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+                {
+                    let _ = args;
+                    Err(ErrorVm::NoSoportado(
+                        "web_consola_log solo disponible en wasm32 (feature wasm-web)".to_string(),
+                    ))
+                }
+            }),
+        );
+        self.registrar_nativo(
+            "web_ahora_ms",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if !args.is_empty() {
+                    return Err(ErrorVm::AsignacionIncompatible {
+                        esperado: "0 argumentos".to_string(),
+                        obtenido: format!("{}", args.len()),
+                    });
+                }
+                #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+                {
+                    Ok(Valor::Entero(crate::evaluador::web_host_ahora_ms()))
+                }
+                #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+                {
+                    Err(ErrorVm::NoSoportado(
+                        "web_ahora_ms solo disponible en wasm32 (feature wasm-web)".to_string(),
+                    ))
+                }
+            }),
+        );
     }
 
     fn registrar_stdlib_d(&mut self) {

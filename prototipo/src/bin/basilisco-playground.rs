@@ -128,11 +128,16 @@ mod native {
             .allow_origin(Any)
             .allow_methods([Method::GET, Method::POST])
             .allow_headers([header::CONTENT_TYPE]);
-        let app = Router::new()
+        let mut app = Router::new()
             .route("/health", get(health))
             .route("/run", post(run))
             .layer(DefaultBodyLimit::max(MAX_CODE_BYTES + 1024))
             .layer(cors);
+        if let Ok(web_dir) = std::env::var("PLAYGROUND_WEB_DIR") {
+            let svc =
+                tower_http::services::ServeDir::new(web_dir).append_index_html_on_directories(true);
+            app = app.fallback_service(svc);
+        }
         let addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
         let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
         axum::serve(listener, app).await.unwrap();
