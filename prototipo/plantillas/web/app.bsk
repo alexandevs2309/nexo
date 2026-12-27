@@ -1,0 +1,12 @@
+funcion render(estado_json: texto) -> texto {
+  retornar "<div>" +
+    "<h2>Mi app BASILISCO</h2>" +
+    "<p>Estado: " + estado_json + "</p>" +
+    "<button data-bsk-action='inc'>+1</button>" +
+    "</div>"
+}
+
+funcion calcular_siguiente(actual: entero, accion: texto) -> entero {
+  si (accion == "inc") { retornar actual + 1 }
+  retornar actual
+}

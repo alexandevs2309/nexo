@@ -7,13 +7,13 @@ Estado: **ACTIVO** (orden explícita del usuario, 2026-12-27).
 
 ## Puntos obligatorios (pendientes de cierre)
 
-1. **Conexión web aún básica (pulirla)**
+1. **Conexión web aún básica (pulirla)** — **CERRADO (2026-12-27)**
    - Cerrar: ABI web estable y documentada (ejecutar/invocar, args, errores, salida), pruebas de contrato, sin comportamiento ambiguo.
-   - Evidencia mínima: spec estable + smoke/tests + demo funcionando con ABI documentada.
+   - Evidencia: `10-especificacion/wasm-abi-web-v1.md`; smoke `SMOKE ABI OK` (`prototipo/web/smoke-abi.mjs`); demo `prototipo/web/index.html` (WASM cliente) ejecutada OK; CI en verde (confirmado por usuario).
 
-2. **No hay sistema de eventos/componentes dentro del lenguaje; hoy JS hace de puente**
+2. **No hay sistema de eventos/componentes dentro del lenguaje; hoy JS hace de puente** — **CERRADO (2026-12-27)**
    - Cerrar: definir e implementar un modelo mínimo de eventos/componentes (o puente formal) con contrato claro.
-   - Evidencia mínima: spec del modelo + implementación mínima + demo interactiva reproducible.
+   - Evidencia: `10-especificacion/wasm-eventos-componentes.md`; runtime `prototipo/web/framework.js`; demo interactiva `prototipo/web/componentes-demo.html` (confirmada por usuario).
 
 3. **No hay estructura de proyecto web (plantilla, build, organización)**
    - Cerrar: plantilla de proyecto web, comando/flujo de build, estructura de carpetas y guía de uso.
