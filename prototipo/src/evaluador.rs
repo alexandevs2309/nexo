@@ -921,6 +921,8 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "web_storage_guardar",
     "web_dom_obtener_texto",
     "web_dom_poner_texto",
+    "web_dom_obtener_valor",
+    "web_dom_poner_valor",
     "web_fetch_texto",
     "http_get",
     "http_post",
@@ -5366,6 +5368,8 @@ fn es_builtin(nombre: &str) -> bool {
             | "web_storage_guardar"
             | "web_dom_obtener_texto"
             | "web_dom_poner_texto"
+            | "web_dom_obtener_valor"
+            | "web_dom_poner_valor"
             | "web_fetch_texto"
             | "http_get"
             | "http_post"
@@ -7587,6 +7591,14 @@ export function bsk_dom_set_text(id, value) {
   try { const el = globalThis.document?.getElementById(id); if (el) { el.textContent = value; return true; } return false; }
   catch (e) { return false; }
 }
+export function bsk_dom_get_value(id) {
+  try { const el = globalThis.document?.getElementById(id); return el && ('value' in el) ? String(el.value ?? '') : ''; }
+  catch (e) { return ''; }
+}
+export function bsk_dom_set_value(id, value) {
+  try { const el = globalThis.document?.getElementById(id); if (el && ('value' in el)) { el.value = value; return true; } return false; }
+  catch (e) { return false; }
+}
 export function bsk_fetch_text(url) {
   try {
     // Sync XHR: simple para demo/spike. Limitado por CORS y bloquea hilo UI.
@@ -7609,6 +7621,10 @@ export function bsk_fetch_text(url) {
         pub fn js_dom_get_text(id: &str) -> String;
         #[wasm_bindgen(js_name = bsk_dom_set_text)]
         pub fn js_dom_set_text(id: &str, value: &str) -> bool;
+        #[wasm_bindgen(js_name = bsk_dom_get_value)]
+        pub fn js_dom_get_value(id: &str) -> String;
+        #[wasm_bindgen(js_name = bsk_dom_set_value)]
+        pub fn js_dom_set_value(id: &str, value: &str) -> bool;
         #[wasm_bindgen(js_name = bsk_fetch_text)]
         pub fn js_fetch_text(url: &str) -> String;
     }
@@ -7637,6 +7653,14 @@ pub(crate) fn web_host_dom_get_text(id: &str) -> String {
 #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
 pub(crate) fn web_host_dom_set_text(id: &str, value: &str) -> bool {
     web_host::js_dom_set_text(id, value)
+}
+#[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+pub(crate) fn web_host_dom_get_value(id: &str) -> String {
+    web_host::js_dom_get_value(id)
+}
+#[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+pub(crate) fn web_host_dom_set_value(id: &str, value: &str) -> bool {
+    web_host::js_dom_set_value(id, value)
 }
 #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
 pub(crate) fn web_host_fetch_text(url: &str) -> String {
@@ -7910,6 +7934,111 @@ fn evaluar_builtin_web(
                 Err(err_builtin(
                     CausaError::NoSoportado {
                         mensaje: "web_dom_poner_texto solo disponible en wasm32 (feature wasm-web)"
+                            .to_string(),
+                    },
+                    linea,
+                    columna,
+                ))
+            }
+        }
+        "web_dom_obtener_valor" => {
+            if args.len() != 1 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 1,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let id = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::TipoParametroIncompatible {
+                            funcion: nombre.to_string(),
+                            parametro: "id".to_string(),
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+            {
+                Ok(Valor::Texto(web_host::js_dom_get_value(&id)))
+            }
+            #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+            {
+                let _ = id;
+                Err(err_builtin(
+                    CausaError::NoSoportado {
+                        mensaje:
+                            "web_dom_obtener_valor solo disponible en wasm32 (feature wasm-web)"
+                                .to_string(),
+                    },
+                    linea,
+                    columna,
+                ))
+            }
+        }
+        "web_dom_poner_valor" => {
+            if args.len() != 2 {
+                return Err(err_builtin(
+                    CausaError::FirmaInvalida {
+                        funcion: nombre.to_string(),
+                        esperado: 2,
+                        obtenido: args.len(),
+                    },
+                    linea,
+                    columna,
+                ));
+            }
+            let id = match &args[0] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::TipoParametroIncompatible {
+                            funcion: nombre.to_string(),
+                            parametro: "id".to_string(),
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            let valor = match &args[1] {
+                Valor::Texto(s) => s.clone(),
+                otro => {
+                    return Err(err_builtin(
+                        CausaError::TipoParametroIncompatible {
+                            funcion: nombre.to_string(),
+                            parametro: "valor".to_string(),
+                            esperado: "texto".to_string(),
+                            obtenido: otro.nombre_tipo().to_string(),
+                        },
+                        linea,
+                        columna,
+                    ));
+                }
+            };
+            #[cfg(all(target_arch = "wasm32", feature = "wasm-web"))]
+            {
+                web_host::js_dom_set_value(&id, &valor);
+                Ok(Valor::Nulo)
+            }
+            #[cfg(not(all(target_arch = "wasm32", feature = "wasm-web")))]
+            {
+                let _ = (id, valor);
+                Err(err_builtin(
+                    CausaError::NoSoportado {
+                        mensaje: "web_dom_poner_valor solo disponible en wasm32 (feature wasm-web)"
                             .to_string(),
                     },
                     linea,

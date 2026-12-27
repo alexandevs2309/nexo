@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BASILISCO Mini App Web</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    .row { display:flex; gap:.5rem; flex-wrap:wrap; margin:.75rem 0; align-items:center; }
+    input, button { padding:.55rem .8rem; }
+    #saludo { padding:1rem; border:1px solid #ccc; border-radius:8px; min-height:2rem; }
+    pre { background:#f6f6f6; padding:1rem; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h1>Mini app web con BASILISCO</h1>
+  <p>JS maneja el evento click. BASILISCO procesa la lógica. DOM se actualiza con resultado.</p>
+
+  <div class="row">
+    <label>Nombre: <input id="nombre" value="mundo" /></label>
+    <button id="btn">Saludar</button>
+  </div>
+
+  <h3>Resultado</h3>
+  <div id="saludo">(vacío)</div>
+
+  <h3>Código BASILISCO</h3>
+  <pre id="src"></pre>
+
+  <script type="module">
+    const source = `funcion saludar(nombre: texto) -> texto {
+  si (nombre == "") {
+    retornar "Escribe un nombre"
+  }
+  retornar "Hola, " + nombre + " (desde BASILISCO)"
+}`;
+    document.getElementById('src').textContent = source;
+    const mod = await import('./pkg/basilisco.js');
+    await mod.default();
+
+    document.getElementById('btn').onclick = async () => {
+      const nombre = document.getElementById('nombre').value;
+      const raw = await mod.invocar_funcion_con_args_async(source, 'saludar', JSON.stringify([nombre]));
+      const r = JSON.parse(raw);
+      document.getElementById('saludo').textContent = r.ok ? r.resultado : ('Error: ' + r.error);
+    };
+  </script>
+</body>
+</html>

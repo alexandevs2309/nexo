@@ -956,6 +956,34 @@ impl ContextoSemantico {
                 }
                 TipoSem::Nulo
             }
+            "web_dom_obtener_valor" => {
+                if aridad(self, 1) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Texto
+            }
+            "web_dom_poner_valor" => {
+                if aridad(self, 2) {
+                    check_tipo(
+                        self,
+                        0,
+                        matches!(arg_types.first(), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                    check_tipo(
+                        self,
+                        1,
+                        matches!(arg_types.get(1), Some(t) if es_texto(t)),
+                        "texto",
+                    );
+                }
+                TipoSem::Nulo
+            }
             "web_fetch_texto" => {
                 if aridad(self, 1) {
                     check_tipo(

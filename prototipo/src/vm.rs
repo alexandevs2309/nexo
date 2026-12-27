@@ -1817,6 +1817,7 @@ impl MaquinaVirtual {
         for (nombre, aridad) in [
             ("web_storage_leer", 1usize),
             ("web_dom_obtener_texto", 1usize),
+            ("web_dom_obtener_valor", 1usize),
         ] {
             let n = nombre.to_string();
             self.registrar_nativo(
@@ -1841,6 +1842,8 @@ impl MaquinaVirtual {
                     {
                         let v = if n == "web_storage_leer" {
                             crate::evaluador::web_host_storage_get(&a)
+                        } else if n == "web_dom_obtener_valor" {
+                            crate::evaluador::web_host_dom_get_value(&a)
                         } else {
                             crate::evaluador::web_host_dom_get_text(&a)
                         };
@@ -1859,6 +1862,7 @@ impl MaquinaVirtual {
         for (nombre, _) in [
             ("web_storage_guardar", 2usize),
             ("web_dom_poner_texto", 2usize),
+            ("web_dom_poner_valor", 2usize),
         ] {
             let n = nombre.to_string();
             self.registrar_nativo(
@@ -1892,6 +1896,8 @@ impl MaquinaVirtual {
                     {
                         if n == "web_storage_guardar" {
                             crate::evaluador::web_host_storage_set(&a, &b);
+                        } else if n == "web_dom_poner_valor" {
+                            crate::evaluador::web_host_dom_set_value(&a, &b);
                         } else {
                             crate::evaluador::web_host_dom_set_text(&a, &b);
                         }
