@@ -45,6 +45,9 @@ jobs:
       - name: Build wasm32 (núcleo)
         run: cargo build --target wasm32-unknown-unknown -p basilisco
         working-directory: prototipo
+      - name: Check wasm32 (feature wasm-web)
+        run: cargo check --target wasm32-unknown-unknown -p basilisco --features wasm-web
+        working-directory: prototipo
       - name: Compilar
         run: cargo build --bins --verbose
         working-directory: prototipo

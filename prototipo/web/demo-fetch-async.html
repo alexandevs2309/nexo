@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BASILISCO Fetch Async (real)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    button { padding:.55rem .9rem; }
+    #out { border:1px solid #ccc; border-radius:8px; padding:1rem; min-height:2rem; white-space:pre-wrap; }
+    .muted{color:#666}
+    pre{background:#f6f6f6;padding:1rem;overflow:auto}
+  </style>
+</head>
+<body>
+  <h1>Fetch async real + BASILISCO</h1>
+  <p class="muted">El navegador hace el fetch de forma async (no congela). Luego pasa el resultado a BASILISCO para procesarlo.</p>
+  <button id="btn">Fetch async y procesar con BASILISCO</button>
+  <div id="out">(sin ejecutar)</div>
+  <h3>Código BASILISCO</h3>
+  <pre id="src"></pre>
+  <script type="module">
+    const source = `funcion procesar(contenido: texto) -> texto {
+  sea n = longitud(contenido)
+  sea vista = subcadena(contenido, 0, 80)
+  retornar "BASILISCO procesó " + texto(n) + " caracteres. Vista: " + vista
+}`;
+    document.getElementById('src').textContent = source;
+    const out = document.getElementById('out');
+
+    const mod = await import('./pkg/basilisco.js');
+    await mod.default();
+
+    document.getElementById('btn').onclick = async () => {
+      out.textContent = 'Descargando (async)...';
+      try {
+        // Fetch REAL async (no congela UI)
+        const resp = await fetch('./index.html');
+        const contenido = await resp.text();
+
+        // BASILISCO procesa el resultado
+        const raw = await mod.invocar_funcion_con_args_async(source, 'procesar', JSON.stringify([contenido]));
+        const r = JSON.parse(raw);
+        out.textContent = r.ok ? r.resultado : ('Error: ' + r.error);
+      } catch (e) {
+        out.textContent = 'Error: ' + e;
+      }
+    };
+  </script>
+</body>
+</html>
