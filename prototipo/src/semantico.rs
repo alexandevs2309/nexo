@@ -5475,6 +5475,7 @@ impl ContextoSemantico {
                                         TipoSem::Desconocido
                                             | TipoSem::Lista(_)
                                             | TipoSem::Arreglo(_, _)
+                                            | TipoSem::Coleccion(_, _)
                                             | TipoSem::Nulo
                                     )
                                 {

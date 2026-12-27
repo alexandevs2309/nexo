@@ -274,6 +274,22 @@ fn reales() {
 }
 
 #[test]
+fn semantico_acepta_literal_lista_en_llamar_ffi() {
+    // Regresión: el literal [...] se tipa Coleccion en el análisis semántico;
+    // el gate de llamar_ffi debe aceptarlo en arg2 (el runtime ya acepta
+    // Lista|Arreglo). Sin esto, la CLI/VM rechazaban con E1013 los literales
+    // que sí funcionaban vía el harness interno de pruebas.
+    let fuente = "funcion main() {\n  sea lib = cargar_ffi(\"c\")\n  mostrar llamar_ffi(lib, \"strlen\", [\"hola ffi\"], \"entero\")\n  descargar_ffi(lib)\n}\nmain()\n";
+    let tokens = Lexer::nuevo(fuente).tokenizar().expect("léxico válido");
+    let sentencias = Parser::nuevo(tokens)
+        .parsear_programa()
+        .expect("sintaxis válida");
+    let mut ctx = ContextoSemantico::nuevo();
+    let errs = ctx.analizar_programa(&sentencias);
+    assert!(errs.is_empty(), "errores semánticos inesperados: {errs:?}");
+}
+
+#[test]
 fn tipos_mixtos() {
     let Some(ruta) = compilar_libreria("mixtos") else {
         return;
