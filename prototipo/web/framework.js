@@ -1,40 +1,54 @@
-// REC-07: runtime framework mínimo sobre ABI WASM de BASILISCO.
-// Modelo: BASILISCO = lógica pura (render/reducer) ejecutada vía ejecutar_fuente.
-// JS = host DOM/event loop. Estado vive en JS; BASILISCO calcula salida.
+// Mini runtime web BASILISCO (puente formal JS <-> BASILISCO)
+// Punto 2 gate: eventos/componentes mínimos.
 
-export class BasiliscoApp {
-  constructor({ wasmModule, root, source, renderFn = 'render', state = {} }) {
-    this.mod = wasmModule;
-    this.root = root;
-    this.source = source;
-    this.renderFn = renderFn;
-    this.state = state;
+export async function crearRuntime({ pkgUrl = './pkg/basilisco.js' } = {}) {
+  const mod = await import(pkgUrl);
+  if (typeof mod.default === 'function') await mod.default();
+  return mod;
+}
+
+export function crearApp({ mod, root, source, state = {}, render, actions = {} }) {
+  if (!mod) throw new Error('mod WASM requerido');
+  if (!root) throw new Error('root requerido');
+  if (!source) throw new Error('source BASILISCO requerido');
+  if (!render) throw new Error('nombre de función render requerido');
+
+  async function invocar(nombre, args = []) {
+    const raw = await mod.invocar_funcion_con_args_async(source, nombre, JSON.stringify(args));
+    const r = JSON.parse(raw);
+    if (!r.ok) throw new Error(r.error || 'error BASILISCO');
+    return r;
   }
 
-  // Ejecuta una "función" BASILISCO construyendo un main() que la llama.
-  // Limitación actual: ABI solo expone ejecutar_fuente(main). REC-07 spike.
-  runRender() {
-    const estado = JSON.stringify(this.state).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const program = `${this.source}\n\nfuncion main() -> entero {\n  mostrar(${this.renderFn}("${estado}"))\n  retornar 0\n}`;
-    const r = JSON.parse(this.mod.ejecutar_fuente(program));
-    if (!r.ok) throw new Error(r.error || 'error desconocido');
-    return (r.salida || '').trim();
+  async function pintar() {
+    const r = await invocar(render, [JSON.stringify(state)]);
+    root.innerHTML = r.resultado ?? '';
+    enlazar();
   }
 
-  mount() {
-    this.root.innerHTML = this.runRender();
-    this.root.querySelectorAll('[data-action]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const action = el.getAttribute('data-action');
-        this.dispatch(action);
+  function enlazar() {
+    root.querySelectorAll('[data-bsk-action]').forEach((el) => {
+      const action = el.getAttribute('data-bsk-action');
+      const event = el.getAttribute('data-bsk-event') || 'click';
+      if (el.__bskBound) return;
+      el.__bskBound = true;
+      el.addEventListener(event, async (ev) => {
+        ev.preventDefault?.();
+        const fn = actions[action];
+        if (!fn) return;
+        const payload = el.getAttribute('data-bsk-payload');
+        const next = await fn({ state, payload, el, ev, invocar });
+        if (next && typeof next === 'object') {
+          Object.assign(state, next);
+        }
+        await pintar();
       });
     });
   }
 
-  dispatch(action) {
-    // Reducer en JS por ahora (spike). El cómputo pesado/lógica puede ir a BASILISCO.
-    if (action === 'inc') this.state.count = (this.state.count || 0) + 1;
-    if (action === 'dec') this.state.count = (this.state.count || 0) - 1;
-    this.mount();
-  }
+  return {
+    state,
+    invocar,
+    mount: pintar,
+  };
 }

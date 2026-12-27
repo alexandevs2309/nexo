@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BASILISCO Componentes Demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    .card { border:1px solid #ccc; border-radius:10px; padding:1rem; }
+    button,input { padding:.5rem .8rem; margin:.25rem; }
+    pre { background:#f6f6f6; padding:1rem; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h1>Demo eventos/componentes (puente formal)</h1>
+  <p>JS maneja eventos DOM. BASILISCO calcula la vista (render). Estado en JS.</p>
+  <div id="app" class="card">Cargando...</div>
+  <h3>Fuente BASILISCO</h3>
+  <pre id="src"></pre>
+  <script type="module">
+    import { crearRuntime, crearApp } from './framework.js';
+
+    const source = `funcion render(estado_json: texto) -> texto {
+  retornar "<div>" +
+    "<p><strong>Estado (JSON):</strong> " + estado_json + "</p>" +
+    "<button data-bsk-action='dec'>-1</button>" +
+    "<button data-bsk-action='inc'>+1</button>" +
+    "<button data-bsk-action='reset'>reset</button>" +
+    "</div>"
+}
+
+funcion calcular_siguiente(actual: entero, accion: texto) -> entero {
+  si (accion == "inc") { retornar actual + 1 }
+  si (accion == "dec") { retornar actual - 1 }
+  si (accion == "reset") { retornar 0 }
+  retornar actual
+}`;
+    document.getElementById('src').textContent = source;
+
+    const mod = await crearRuntime();
+    const app = crearApp({
+      mod,
+      root: document.getElementById('app'),
+      source,
+      state: { count: 0 },
+      render: 'render',
+      actions: {
+        inc: async ({ state, invocar }) => {
+          const r = await invocar('calcular_siguiente', [state.count, 'inc']);
+          return { count: Number(r.resultado) };
+        },
+        dec: async ({ state, invocar }) => {
+          const r = await invocar('calcular_siguiente', [state.count, 'dec']);
+          return { count: Number(r.resultado) };
+        },
+        reset: async ({ state, invocar }) => {
+          const r = await invocar('calcular_siguiente', [state.count, 'reset']);
+          return { count: Number(r.resultado) };
+        },
+      }
+    });
+
+    await app.mount();
+  </script>
+</body>
+</html>
