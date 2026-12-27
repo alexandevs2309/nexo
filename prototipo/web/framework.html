@@ -18,10 +18,7 @@
   <h3>Fuente BASILISCO (render)</h3>
   <pre id="src"></pre>
   <script type="module">
-    import { BasiliscoApp } from './framework.js';
-
-    const source = `
-funcion render(contador: entero) -> texto {
+    const source = `funcion render(contador: entero) -> texto {
   retornar "Contador (calculado por BASILISCO): " + texto(contador)
 }`;
     document.getElementById('src').textContent = source;
@@ -34,14 +31,15 @@ funcion render(contador: entero) -> texto {
       const state = { count: 0 };
 
       function mount() {
-        const program = source + `\nfuncion main() -> entero {\n  mostrar(render(${state.count}))\n  retornar 0\n}`;
-        const r = JSON.parse(mod.ejecutar_fuente(program));
+        // Usa ABI nueva: invocar_funcion_con_args (sin recomponer main)
+        const r = JSON.parse(mod.invocar_funcion_con_args(source, 'render', JSON.stringify([state.count])));
         if (!r.ok) { root.textContent = r.error; return; }
-        const text = (r.salida || '').trim();
+        // render devuelve texto como resultado
+        const text = (r.resultado || '').replace(/^"|"$/g, '');
         root.innerHTML = `<p>${text}</p>
           <button id="dec">-1</button>
           <button id="inc">+1</button>
-          <p><small>ABI: ejecutar_fuente() + render() en BASILISCO. Estado/eventos: host JS.</small></p>`;
+          <p><small>ABI: invocar_funcion_con_args() llama render(contador) en BASILISCO. Estado/eventos: host JS.</small></p>`;
         root.querySelector('#inc').onclick = () => { state.count++; mount(); };
         root.querySelector('#dec').onclick = () => { state.count--; mount(); };
       }

@@ -25,16 +25,10 @@ fn escapar_json(s: &str) -> String {
     out
 }
 
-/// Ejecuta código fuente BASILISCO y devuelve JSON:
-/// `{ "ok": true, "salida": "...", "resultado": "..." }` o
-/// `{ "ok": false, "salida": "...", "error": "..." }`.
-#[wasm_bindgen]
-pub fn ejecutar_fuente(codigo: &str) -> String {
-    crate::evaluador::iniciar_captura_salida();
-    let resultado = ejecutar_fuente_interno(codigo);
-    let salida = crate::evaluador::tomar_salida_capturada();
+fn json_result(resultado: Result<(String, String), (String, String)>) -> String {
     match resultado {
         Ok((salida_vm, valor)) => {
+            let salida = crate::evaluador::tomar_salida_capturada();
             let salida_final = if salida.is_empty() { salida_vm } else { salida };
             format!(
                 "{{\"ok\":true,\"salida\":\"{}\",\"resultado\":\"{}\"}}",
@@ -43,6 +37,7 @@ pub fn ejecutar_fuente(codigo: &str) -> String {
             )
         }
         Err((salida_vm, error)) => {
+            let salida = crate::evaluador::tomar_salida_capturada();
             let salida_final = if salida.is_empty() { salida_vm } else { salida };
             format!(
                 "{{\"ok\":false,\"salida\":\"{}\",\"error\":\"{}\"}}",
@@ -53,7 +48,76 @@ pub fn ejecutar_fuente(codigo: &str) -> String {
     }
 }
 
-fn ejecutar_fuente_interno(codigo: &str) -> Result<(String, String), (String, String)> {
+/// Ejecuta código fuente BASILISCO y devuelve JSON:
+/// `{ "ok": true, "salida": "...", "resultado": "..." }` o
+/// `{ "ok": false, "salida": "...", "error": "..." }`.
+#[wasm_bindgen]
+pub fn ejecutar_fuente(codigo: &str) -> String {
+    crate::evaluador::iniciar_captura_salida();
+    json_result(ejecutar_fuente_interno(codigo, "main", &[]))
+}
+
+/// Invoca una función sin argumentos de un programa BASILISCO.
+/// Misma forma de respuesta JSON que `ejecutar_fuente`.
+#[wasm_bindgen]
+pub fn invocar_funcion(codigo: &str, nombre: &str) -> String {
+    crate::evaluador::iniciar_captura_salida();
+    json_result(ejecutar_fuente_interno(codigo, nombre, &[]))
+}
+
+/// Invoca una función con argumentos JSON simples.
+/// `args_json` debe ser un arreglo JSON, ej: `[1, "hola", true]`.
+#[wasm_bindgen]
+pub fn invocar_funcion_con_args(codigo: &str, nombre: &str, args_json: &str) -> String {
+    crate::evaluador::iniciar_captura_salida();
+    let args = match parsear_args_json(args_json) {
+        Ok(a) => a,
+        Err(e) => return json_result(Err((String::new(), e))),
+    };
+    json_result(ejecutar_fuente_interno(codigo, nombre, &args))
+}
+
+fn parsear_args_json(args_json: &str) -> Result<Vec<crate::Valor>, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(args_json).map_err(|e| format!("args_json inválido: {e}"))?;
+    let arr = v
+        .as_array()
+        .ok_or_else(|| "args_json debe ser un arreglo JSON".to_string())?;
+    arr.iter().map(json_a_valor).collect()
+}
+
+fn json_a_valor(v: &serde_json::Value) -> Result<crate::Valor, String> {
+    match v {
+        serde_json::Value::Null => Ok(crate::Valor::Nulo),
+        serde_json::Value::Bool(b) => Ok(crate::Valor::Logico(*b)),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Ok(crate::Valor::Entero(i))
+            } else if let Some(f) = n.as_f64() {
+                Ok(crate::Valor::Real(f))
+            } else {
+                Err("número JSON no soportado".to_string())
+            }
+        }
+        serde_json::Value::String(s) => Ok(crate::Valor::Texto(s.clone())),
+        serde_json::Value::Array(items) => {
+            let mut out = Vec::new();
+            for item in items {
+                out.push(json_a_valor(item)?);
+            }
+            Ok(crate::Valor::Lista(out))
+        }
+        serde_json::Value::Object(_) => {
+            Err("objeto JSON no soportado como arg directo (usa texto/json)".to_string())
+        }
+    }
+}
+
+fn ejecutar_fuente_interno(
+    codigo: &str,
+    nombre_funcion: &str,
+    args: &[crate::Valor],
+) -> Result<(String, String), (String, String)> {
     let tokens = Lexer::nuevo(codigo)
         .tokenizar()
         .map_err(|e| (String::new(), e.to_string()))?;
@@ -71,14 +135,14 @@ fn ejecutar_fuente_interno(codigo: &str) -> Result<(String, String), (String, St
     let programa_mir = mir::lower_programa(&tir);
     let mut maquina = vm::MaquinaVirtual::nuevo(programa_mir);
     maquina.registrar_stdlib();
-    let idx = maquina.indice_de("main").ok_or_else(|| {
+    let idx = maquina.indice_de(nombre_funcion).ok_or_else(|| {
         (
             maquina.salida().join(""),
-            "no se encontró función main".to_string(),
+            format!("no se encontró función {nombre_funcion}"),
         )
     })?;
     let valor = maquina
-        .ejecutar_indice(idx, &[])
+        .ejecutar_indice(idx, args)
         .map_err(|e| (maquina.salida().join(""), e.to_string()))?;
     let salida_vm = maquina.salida().join("");
     Ok((

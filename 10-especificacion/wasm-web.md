@@ -17,7 +17,9 @@ wasm-pack build --target web --out-dir web/pkg -- --features wasm-web
 
 API:
 - `version() -> string`
-- `ejecutar_fuente(codigo: string) -> string` (JSON)
+- `ejecutar_fuente(codigo: string) -> string` (JSON) — ejecuta `main()`
+- `invocar_funcion(codigo: string, nombre: string) -> string` (JSON) — invoca función sin args
+- `invocar_funcion_con_args(codigo: string, nombre: string, args_json: string) -> string` (JSON) — args JSON simples (`[1,"hola",true,null]`)
   - ok: `{"ok":true,"salida":"...","resultado":"..."}`
   - error: `{"ok":false,"salida":"...","error":"..."}`
 
