@@ -154,6 +154,28 @@ fn ejecutar_fuente_interno(
     ))
 }
 
+/// Versión async (Promise) para integración JS moderna.
+#[wasm_bindgen]
+pub async fn ejecutar_fuente_async(codigo: String) -> String {
+    ejecutar_fuente(&codigo)
+}
+
+/// Versión async (Promise) para invocar función por nombre.
+#[wasm_bindgen]
+pub async fn invocar_funcion_async(codigo: String, nombre: String) -> String {
+    invocar_funcion(&codigo, &nombre)
+}
+
+/// Versión async (Promise) para invocar función con args JSON.
+#[wasm_bindgen]
+pub async fn invocar_funcion_con_args_async(
+    codigo: String,
+    nombre: String,
+    args_json: String,
+) -> String {
+    invocar_funcion_con_args(&codigo, &nombre, &args_json)
+}
+
 /// Versión del runtime BASILISCO (crate).
 #[wasm_bindgen]
 pub fn version() -> String {

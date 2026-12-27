@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BASILISCO Demo Completa Web</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    .row { display:flex; gap:.5rem; flex-wrap:wrap; margin: .75rem 0; }
+    button { padding:.55rem .9rem; }
+    #estado, #salida { border:1px solid #ccc; border-radius:8px; padding:1rem; min-height: 2rem; white-space: pre-wrap; }
+    .muted { color:#666; }
+    pre { background:#f6f6f6; padding:1rem; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h1>BASILISCO Web — demo completa</h1>
+  <p class="muted">Prueba junto: ejecutar BASILISCO en navegador + fetch + DOM + storage local.</p>
+  <p id="modo" class="muted">Cargando...</p>
+
+  <div class="row">
+    <button id="btnFetch">1) Fetch + guardar</button>
+    <button id="btnMostrar">2) Mostrar guardado</button>
+    <button id="btnLimpiar">3) Limpiar</button>
+  </div>
+
+  <h3>Estado (DOM actualizado por BASILISCO)</h3>
+  <div id="estado">(vacío)</div>
+
+  <h3>Salida / resultado</h3>
+  <div id="salida">(sin ejecutar)</div>
+
+  <h3>Código BASILISCO</h3>
+  <pre id="src"></pre>
+
+  <script type="module">
+    const source = `funcion accion_fetch() -> texto {
+  sea contenido = web_fetch_texto("./index.html")
+  sea n = longitud(contenido)
+  web_storage_guardar("demo_bytes", texto(n))
+  web_storage_guardar("demo_prev", subcadena(contenido, 0, 60))
+  web_dom_poner_texto("estado", "Fetch OK. Bytes/letras: " + texto(n) + ". Guardado en storage.")
+  retornar texto(n)
+}
+
+funcion accion_mostrar() -> texto {
+  sea n = web_storage_leer("demo_bytes")
+  sea prev = web_storage_leer("demo_prev")
+  si (n == "") {
+    web_dom_poner_texto("estado", "No hay datos guardados todavía.")
+    retornar "vacio"
+  }
+  web_dom_poner_texto("estado", "Guardado: " + n + " bytes/letras. Vista previa: " + prev)
+  retornar n
+}
+
+funcion accion_limpiar() -> texto {
+  web_storage_guardar("demo_bytes", "")
+  web_storage_guardar("demo_prev", "")
+  web_dom_poner_texto("estado", "Storage limpiado.")
+  retornar "ok"
+}`;
+    document.getElementById('src').textContent = source;
+
+    const modo = document.getElementById('modo');
+    const salida = document.getElementById('salida');
+    let mod = null;
+
+    try {
+      mod = await import('./pkg/basilisco.js');
+      await mod.default();
+      modo.textContent = 'WASM listo: ' + mod.version();
+    } catch (e) {
+      modo.textContent = 'No se pudo cargar WASM pkg/. Genera pkg con wasm-pack. ' + e;
+    }
+
+    async function run(nombre) {
+      if (!mod) return;
+      salida.textContent = 'Ejecutando...';
+      // API async (Promise) disponible; internamente ejecuta el runtime sync.
+      const raw = await mod.invocar_funcion_async(source, nombre);
+      const r = JSON.parse(raw);
+      salida.textContent = JSON.stringify(r, null, 2);
+    }
+
+    document.getElementById('btnFetch').onclick = () => run('accion_fetch');
+    document.getElementById('btnMostrar').onclick = () => run('accion_mostrar');
+    document.getElementById('btnLimpiar').onclick = () => run('accion_limpiar');
+  </script>
+</body>
+</html>
