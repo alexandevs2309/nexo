@@ -135,3 +135,28 @@ jobs:
       - name: Ejecutar E2E PostgreSQL
         run: cargo test --test registry_integration -- --ignored --nocapture
         working-directory: prototipo
+
+  wasm_web_pkg:
+    name: wasm-web-pkg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Rust (estable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Instalar wasm-pack
+        run: |
+          curl -sSfL https://github.com/rustwasm/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz | tar xz -C /tmp
+          sudo mv /tmp/wasm-pack-v0.13.1-x86_64-unknown-linux-musl/wasm-pack /usr/local/bin/wasm-pack
+          wasm-pack --version
+      - name: Build pkg wasm-web
+        run: wasm-pack build --target web --out-dir web/pkg -- --features wasm-web
+        working-directory: prototipo
+      - name: Subir artefacto wasm-web pkg
+        uses: actions/upload-artifact@v4
+        with:
+          name: basilisco-wasm-web-pkg
+          path: prototipo/web/pkg/
+          if-no-files-found: error
