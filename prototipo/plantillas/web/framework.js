@@ -46,8 +46,14 @@ export function crearApp({ mod, root, source, state = {}, render, actions = {}, 
   }
 
   async function mount() {
-    const r = await invocar(render, [JSON.stringify(state)]);
-    root.innerHTML = r.resultado ?? '';
+    let html = '';
+    if (typeof render === 'function') {
+      html = await render({ state, root, invocar });
+    } else {
+      const r = await invocar(render, [JSON.stringify(state)]);
+      html = r.resultado ?? '';
+    }
+    root.innerHTML = html ?? '';
     syncStateToDom();
     if (typeof afterMount === 'function') await afterMount({ state, root, invocar });
     bind();

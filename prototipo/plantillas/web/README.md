@@ -29,7 +29,7 @@ Abrir `http://127.0.0.1:8080/`.
 ## API (mínima)
 - `crearRuntime({ pkgUrl })`
 - `crearApp({ mod, root, source, state, render, actions, afterMount })`
-  - `render`: función BASILISCO que recibe `estado_json` y retorna HTML.
+  - `render`: nombre de función BASILISCO `(estado_json) -> texto`, o función JS async que retorne HTML.
   - `actions[name]({ state, root, el, ev, invocar, input })`: devuelve patch de estado.
   - `afterMount({ state, root, invocar })`: hook opcional.
 - `montarApp({ pkgUrl, sourceUrl, root, state, render, actions, afterMount })`
