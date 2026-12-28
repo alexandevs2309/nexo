@@ -11,8 +11,10 @@ sed "s/127.0.0.1\", 8080/127.0.0.1\", ${PORT}/" "$APP" > "$TMP/app.bsk"
 for i in $(seq 1 30); do curl -s "http://127.0.0.1:${PORT}/salud" >/dev/null 2>&1 && break; sleep 0.5; done
 salud=$(curl -s "http://127.0.0.1:${PORT}/salud")
 hola=$(curl -s "http://127.0.0.1:${PORT}/hola?nombre=Ana")
+hola2=$(curl -s "http://127.0.0.1:${PORT}/hola?nombre=Ana+Maria")
 nf=$(curl -s "http://127.0.0.1:${PORT}/nope")
 [ "$salud" = '{"ok":true}' ] || { echo "FAIL salud: $salud"; exit 1; }
 [ "$hola" = '{"mensaje":"Hola, Ana"}' ] || { echo "FAIL hola: $hola"; exit 1; }
+[ "$hola2" = '{"mensaje":"Hola, Ana Maria"}' ] || { echo "FAIL hola2: $hola2"; exit 1; }
 [ "$nf" = '{"error":"ruta no encontrada"}' ] || { echo "FAIL 404: $nf"; exit 1; }
 echo "SMOKE BACKEND TEMPLATE OK"

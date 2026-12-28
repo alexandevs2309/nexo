@@ -2,16 +2,27 @@ funcion responder_json(conn, status, body) {
   http_responder(conn, status, "Content-Type: application/json; charset=utf-8", body)
 }
 
+funcion url_decode_simple(s) {
+  sea partes = dividir(s, "+")
+  sea out = ""
+  sea i = 0
+  mientras (i < longitud(partes)) {
+    si (i > 0) { out = out + " " }
+    out = out + partes[i]
+    i = i + 1
+  }
+  retornar out
+}
+
 funcion query_param(conn, nombre) {
   sea q = http_req_query(conn)
   si (q == "") { retornar "" }
-  sea partes = dividir(q, "&")
+  sea pares = dividir(q, "&")
   sea i = 0
-  mientras (i < longitud(partes)) {
-    sea p = partes[i]
-    sea kv = dividir(p, "=")
+  mientras (i < longitud(pares)) {
+    sea kv = dividir(pares[i], "=")
     si (longitud(kv) >= 2) {
-      si (kv[0] == nombre) { retornar kv[1] }
+      si (kv[0] == nombre) { retornar url_decode_simple(kv[1]) }
     }
     i = i + 1
   }

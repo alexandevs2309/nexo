@@ -1,0 +1,36 @@
+funcion render_shell(ruta: texto, contenido: texto) -> texto {
+  retornar "<div>" +
+    "<nav style='display:flex;gap:10px;margin-bottom:16px'>" +
+    "<a href='#/'>Notas</a>" +
+    "<a href='#/acerca'>Acerca</a>" +
+    "<span class='muted'>Ruta: " + ruta + "</span>" +
+    "</nav>" + contenido + "</div>"
+}
+
+funcion render_notas(estado_json: texto) -> texto {
+  retornar "<h2>Notas</h2>" +
+    "<p class='muted'>Proyecto real pequeño (dogfooding). Estado: " + estado_json + "</p>" +
+    "<div style='display:flex;gap:8px;flex-wrap:wrap;margin:12px 0'>" +
+    "<input data-bsk-state='draft' placeholder='Escribe una nota...' />" +
+    "<button data-bsk-action='agregar'>Agregar</button>" +
+    "<button data-bsk-action='limpiar'>Limpiar</button>" +
+    "</div>" +
+    "<p><strong data-bsk-text='resumen'></strong></p>" +
+    "<p data-bsk-text='error' style='color:#fca5a5'></p>" +
+    "<ul id='lista'></ul>"
+}
+
+funcion render_acerca(estado_json: texto) -> texto {
+  retornar "<h2>Acerca</h2><p>Notas guardadas en localStorage (JS) y lógica/render con BASILISCO.</p><p class='muted'>" + estado_json + "</p>"
+}
+
+funcion resumen(total: entero) -> texto {
+  si (total == 0) { retornar "No hay notas." }
+  si (total == 1) { retornar "1 nota." }
+  retornar texto(total) + " notas."
+}
+
+funcion validar_nota(texto_nota: texto) -> texto {
+  si (texto_nota == "") { retornar "La nota no puede estar vacía." }
+  retornar "ok"
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fullstack BASILISCO</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#0f172a;color:#e5e7eb;margin:0}
+    .wrap{max-width:800px;margin:40px auto;padding:0 20px}
+    .card{background:#111827;border:1px solid #243041;border-radius:14px;padding:20px}
+    input,button{padding:10px 12px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#e5e7eb}
+    button{background:#22c55e;color:#052e16;border:0;font-weight:700;cursor:pointer}
+    .row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+    pre{background:#0b1220;border:1px solid #243041;padding:12px;border-radius:10px}
+  </style>
+</head>
+<body>
+  <div class="wrap"><div class="card">
+    <h1>Fullstack BASILISCO</h1>
+    <p>Frontend estático + API BASILISCO nativa.</p>
+    <div class="row">
+      <input id="nombre" placeholder="Tu nombre" />
+      <button id="btn">Saludar (API)</button>
+    </div>
+    <pre id="out">Listo.</pre>
+  </div></div>
+  <script src="/app.js"></script>
+</body>
+</html>
