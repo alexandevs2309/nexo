@@ -1,22 +1,18 @@
-import { crearRuntime, crearApp, crearRouter } from './framework.js';
+import { montarApp } from './framework.js';
 
-const source = await (await fetch('./app.bsk')).text();
-const mod = await crearRuntime({ pkgUrl: './pkg/basilisco.js' });
-const root = document.getElementById('app');
 const state = { draft: '', items: [], resumen: 'No hay tareas.', ruta: '/' };
 
 function escapar(s) {
   return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-const app = crearApp({
-  mod,
-  root,
-  source,
+await montarApp({
+  sourceUrl: './app.bsk',
+  root: '#app',
   state,
+  router: { defecto: '/' },
   render: async ({ invocar }) => {
-    const ruta = router.actual();
-    state.ruta = ruta;
+    const ruta = state.ruta || '/';
     const contenido = ruta === '/acerca'
       ? (await invocar('render_acerca', [JSON.stringify(state)])).resultado
       : (await invocar('render_inicio', [JSON.stringify(state)])).resultado;
@@ -50,9 +46,3 @@ const app = crearApp({
     }),
   },
 });
-
-const router = crearRouter({
-  rutas: { '/': () => app.mount(), '/acerca': () => app.mount() },
-  defecto: '/',
-});
-await router.despachar();

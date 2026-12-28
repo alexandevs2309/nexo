@@ -32,7 +32,8 @@ Abrir `http://127.0.0.1:8080/`.
   - `render`: nombre de función BASILISCO `(estado_json) -> texto`, o función JS async que retorne HTML.
   - `actions[name]({ state, root, el, ev, invocar, input })`: devuelve patch de estado.
   - `afterMount({ state, root, invocar })`: hook opcional.
-- `montarApp({ pkgUrl, sourceUrl, root, state, render, actions, afterMount })`
+- `montarApp({ pkgUrl, sourceUrl, root, state, render, actions, afterMount, router })`
+  - `router: { defecto, rutas }` opcional (hash router; si se pasa, monta y re-renderiza por ruta).
 - `crearRouter({ rutas, defecto, onRuta })` (router hash simple)
 
 ## Helpers HTML

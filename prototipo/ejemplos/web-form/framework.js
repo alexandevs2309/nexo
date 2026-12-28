@@ -86,11 +86,21 @@ export function crearApp({ mod, root, source, state = {}, render, actions = {}, 
   return { state, invocar, mount, root };
 }
 
-export async function montarApp({ pkgUrl = './pkg/basilisco.js', source, sourceUrl, root, state = {}, render, actions = {}, afterMount }) {
+export async function montarApp({ pkgUrl = './pkg/basilisco.js', source, sourceUrl, root, state = {}, render, actions = {}, afterMount, router }) {
   const mod = await crearRuntime({ pkgUrl });
   const rootEl = typeof root === 'string' ? document.querySelector(root) : root;
   const code = source ?? await (await fetch(sourceUrl || './app.bsk')).text();
   const app = crearApp({ mod, root: rootEl, source: code, state, render, actions, afterMount });
+  if (router && typeof router === 'object') {
+    const r = crearRouter({
+      rutas: router.rutas || { '*': () => app.mount() },
+      defecto: router.defecto || '/',
+      onRuta: (ruta) => { state.ruta = ruta; },
+    });
+    app.router = r;
+    await r.despachar();
+    return app;
+  }
   await app.mount();
   return app;
 }
@@ -102,9 +112,9 @@ export function crearRouter({ rutas = {}, defecto = '/', onRuta }) {
   }
   async function despachar() {
     const ruta = actual();
-    const handler = rutas[ruta] || rutas[defecto];
-    if (typeof handler === 'function') await handler(ruta);
     if (typeof onRuta === 'function') await onRuta(ruta);
+    const handler = rutas[ruta] || rutas[defecto] || rutas['*'];
+    if (typeof handler === 'function') await handler(ruta);
   }
   function navegar(ruta) { location.hash = ruta; }
   window.addEventListener('hashchange', despachar);
