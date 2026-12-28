@@ -27,11 +27,15 @@ case "$CMD" in
     wasm-pack build --target web --out-dir web/pkg -- --features wasm-web
     echo "OK: pkg en prototipo/web/pkg"
     ;;
+  smoke)
+    node "$ROOT/prototipo/web/smoke-framework.mjs"
+    ;;
   *)
     echo "uso:"
     echo "  $0 nueva <carpeta>"
     echo "  $0 servir <carpeta>   (PORT=8080)"
     echo "  $0 build-pkg"
+    echo "  $0 smoke"
     exit 2
     ;;
 esac

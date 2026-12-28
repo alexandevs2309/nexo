@@ -173,3 +173,5 @@ jobs:
         run: node prototipo/web/smoke-framework.mjs
       - name: Smoke backend API nativa
         run: bash prototipo/ejemplos/backend-api/smoke.sh
+      - name: Smoke backend plantilla
+        run: bash prototipo/plantillas/backend-api/smoke.sh

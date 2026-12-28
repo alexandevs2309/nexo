@@ -1,0 +1,49 @@
+funcion responder_json(conn, status, body) {
+  http_responder(conn, status, "Content-Type: application/json; charset=utf-8", body)
+}
+
+funcion query_param(conn, nombre) {
+  sea q = http_req_query(conn)
+  si (q == "") { retornar "" }
+  sea partes = dividir(q, "&")
+  sea i = 0
+  mientras (i < longitud(partes)) {
+    sea p = partes[i]
+    sea kv = dividir(p, "=")
+    si (longitud(kv) >= 2) {
+      si (kv[0] == nombre) { retornar kv[1] }
+    }
+    i = i + 1
+  }
+  retornar ""
+}
+
+funcion manejar(conn) {
+  sea metodo = http_req_metodo(conn)
+  sea ruta = http_req_path(conn)
+
+  si (metodo == "GET" y ruta == "/salud") {
+    responder_json(conn, 200, "{\"ok\":true}")
+    retornar 0
+  }
+
+  si (metodo == "GET" y ruta == "/hola") {
+    sea nombre = query_param(conn, "nombre")
+    si (nombre == "") {
+      responder_json(conn, 200, "{\"mensaje\":\"Hola\"}")
+      retornar 0
+    }
+    responder_json(conn, 200, "{\"mensaje\":\"Hola, " + nombre + "\"}")
+    retornar 0
+  }
+
+  responder_json(conn, 404, "{\"error\":\"ruta no encontrada\"}")
+  retornar 0
+}
+
+funcion main() -> entero {
+  sea server = http_escuchar("127.0.0.1", 8080)
+  mostrar("API en http://127.0.0.1:8080")
+  http_servir(server, "manejar")
+  retornar 0
+}

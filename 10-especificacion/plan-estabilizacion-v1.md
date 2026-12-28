@@ -52,15 +52,23 @@ Evidencia:
 
 Criterio de cierre: cumplido.
 
-## Bloque 4 — Solo después: features grandes (si hacen falta)
+## Bloque 4 — Mejoras por fricción real (lote 1) — CERRADO (2026-12-28)
 **Meta:** mejorar por evidencia, no por suposición.
 
 Tareas:
-- Elegir solo features que salgan del Bloque 2.
-- Implementar en lotes pequeños con smoke/docs.
+- [x] DX backend: plantilla oficial mínima `prototipo/plantillas/backend-api/` (helper `responder_json`, patrón router).
+- [x] Doc/smoke de plantilla backend.
 
-Criterio de cierre:
-- Cada feature nueva tiene caso real, doc y prueba/smoke.
+Evidencia:
+- `prototipo/plantillas/backend-api/app.bsk`
+- `prototipo/plantillas/backend-api/README.md`
+- `prototipo/plantillas/backend-api/smoke.sh` (SMOKE BACKEND TEMPLATE OK)
+
+Pendiente (backlog, no iniciado):
+- helper `query_param` robusto / JSON response helper en runtime o stdlib
+- router/middleware reusable como módulo
+- dev server integrado / DX web más pulida
+
 
 ## Regla de trabajo
 - 1 bloque a la vez.
