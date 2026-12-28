@@ -2,13 +2,14 @@ funcion render_app(estado_json: texto) -> texto {
   retornar "<div>" +
     "<h2>Contador</h2>" +
     "<p>Estado: " + estado_json + "</p>" +
-    "<button data-bsk-action='dec'>-1</button>" +
+    "<button data-bsk-action='dec'>-1</button> " +
     "<button data-bsk-action='inc'>+1</button>" +
     "<hr style='margin:16px 0;border-color:#334155'/>" +
     "<h2>Saludo</h2>" +
     "<input id='nombre' placeholder='Tu nombre' /> " +
     "<button data-bsk-action='saludar'>Saludar</button>" +
     "<p id='saludo'></p>" +
+    "<p data-bsk-error style='color:#fca5a5'></p>" +
     "</div>"
 }
 

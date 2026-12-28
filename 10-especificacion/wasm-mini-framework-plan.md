@@ -1,6 +1,6 @@
 # Plan Mini-Framework Web (Frontend, experimental)
 
-Estado: PLAN ACTIVO (2026-12-28). Enfoque: frontend navegador (WASM).
+Estado: v0-v0.3 completados y validados en navegador por usuario. Enfoque: frontend navegador (WASM).
 No commit/push sin instrucción explícita del usuario.
 
 ## Aclaración
@@ -8,33 +8,23 @@ No commit/push sin instrucción explícita del usuario.
 - Este plan es para **frontend navegador** (WASM + DOM).
 - Backend web (APIs/servidor nativo) es línea separada.
 
-## MF-0 — Alcance v0
-Incluye:
-- Runtime JS pequeño (`crearRuntime`, `crearApp`) + helpers mínimos.
-- Render desde BASILISCO (función pura retorna texto/HTML).
-- Estado en JS y acciones/eventos por puente.
-- Plantilla oficial única y flujo crear/servir/build-pkg.
+## v0 (completado)
+- MF-0..MF-6 completados y validados por usuario.
 
-No incluye:
+## v0.2 (completado, validado)
+- Helpers `data-bsk-text/state/value`, `afterMount`, contexto de acción.
+- Ejemplo real: `prototipo/ejemplos/web-tareas/`.
+
+## v0.3 (completado, validado)
+- `montarApp(...)` (atajo: carga runtime + fuente + monta).
+- Ejemplo real: `prototipo/ejemplos/web-form/`.
+
+## No incluye
 - Async dentro de BASILISCO/VM.
 - Router, SSR, hidratación, virtual DOM.
 - Sistema de paquetes web.
 - Reactividad automática.
 
-## MF-1 — Runtime mínimo
-- API estable (experimental) documentada.
-- Manejo de errores consistente.
-- Ejemplo oficial único.
-
-## MF-2 — Flujo de proyecto
-- Script `web_app.sh` (nueva/servir/build-pkg).
-- Plantilla oficial en `prototipo/plantillas/web/`.
-
-## MF-3 — App ejemplo real
-- 1 app pequeña completa (contador + formulario/lista) usando plantilla.
-
-## MF-4 — Documentación
-- README corto + límites + referencia ABI.
-
-## Criterio de hecho
-Una persona copia plantilla, sirve, y la app funciona sin tocar runtime interno.
+## Siguiente fase
+- Si hay fricción real: v0.4 experimental (solo 1 mejora + 1 ejemplo).
+- Si no: congelar frontend experimental y abrir línea aparte **backend web nativo**.

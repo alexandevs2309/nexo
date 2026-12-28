@@ -1,0 +1,24 @@
+funcion render_app(estado_json: texto) -> texto {
+  retornar "<div>" +
+    "<h2>Tareas</h2>" +
+    "<p class='muted'>Ejemplo real (mini-framework v0.2). Estado: " + estado_json + "</p>" +
+    "<div style='display:flex;gap:8px;flex-wrap:wrap;margin:12px 0'>" +
+    "<input id='tarea' data-bsk-state='draft' placeholder='Nueva tarea...' />" +
+    "<button data-bsk-action='agregar'>Agregar</button>" +
+    "<button data-bsk-action='limpiar'>Limpiar</button>" +
+    "</div>" +
+    "<p><strong data-bsk-text='resumen'></strong></p>" +
+    "<ul id='lista'></ul>" +
+    "<p data-bsk-error style='color:#fca5a5'></p>" +
+    "</div>"
+}
+
+funcion resumen(total: entero) -> texto {
+  si (total == 0) { retornar "No hay tareas." }
+  si (total == 1) { retornar "1 tarea pendiente." }
+  retornar texto(total) + " tareas pendientes."
+}
+
+funcion normalizar(t: texto) -> texto {
+  retornar t
+}

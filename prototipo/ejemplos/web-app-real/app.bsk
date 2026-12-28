@@ -1,0 +1,39 @@
+funcion render_shell(ruta: texto, contenido: texto) -> texto {
+  retornar "<div>" +
+    "<nav style='display:flex;gap:10px;margin-bottom:16px'>" +
+    "<a href='#/' data-link>Inicio</a>" +
+    "<a href='#/acerca' data-link>Acerca</a>" +
+    "<span style='color:#94a3b8'>Ruta: " + ruta + "</span>" +
+    "</nav>" +
+    "<div>" + contenido + "</div>" +
+    "</div>"
+}
+
+funcion render_inicio(estado_json: texto) -> texto {
+  retornar "<h2>Tareas</h2>" +
+    "<p class='muted'>App real pequeña (BASILISCO + router hash). Estado: " + estado_json + "</p>" +
+    "<div style='display:flex;gap:8px;flex-wrap:wrap;margin:12px 0'>" +
+    "<input data-bsk-state='draft' placeholder='Nueva tarea...' />" +
+    "<button data-bsk-action='agregar'>Agregar</button>" +
+    "<button data-bsk-action='limpiar'>Limpiar</button>" +
+    "</div>" +
+    "<p><strong data-bsk-text='resumen'></strong></p>" +
+    "<ul id='lista'></ul>" +
+    "<p data-bsk-error style='color:#fca5a5'></p>"
+}
+
+funcion render_acerca(estado_json: texto) -> texto {
+  retornar "<h2>Acerca</h2>" +
+    "<p>Esta app usa BASILISCO para lógica/render y JS para estado/eventos/router.</p>" +
+    "<p class='muted'>Estado actual: " + estado_json + "</p>"
+}
+
+funcion resumen(total: entero) -> texto {
+  si (total == 0) { retornar "No hay tareas." }
+  si (total == 1) { retornar "1 tarea pendiente." }
+  retornar texto(total) + " tareas pendientes."
+}
+
+funcion normalizar(t: texto) -> texto {
+  retornar t
+}

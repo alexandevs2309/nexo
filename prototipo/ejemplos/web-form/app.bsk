@@ -1,0 +1,19 @@
+funcion render_app(estado_json: texto) -> texto {
+  retornar "<div>" +
+    "<h2>Formulario</h2>" +
+    "<p class='muted'>Ejemplo v0.3 (montarApp). Estado: " + estado_json + "</p>" +
+    "<div style='display:grid;gap:8px;max-width:360px'>" +
+    "<input data-bsk-state='nombre' placeholder='Nombre' />" +
+    "<input data-bsk-state='correo' placeholder='Correo' />" +
+    "<button data-bsk-action='enviar'>Enviar</button>" +
+    "</div>" +
+    "<p data-bsk-text='mensaje'></p>" +
+    "<p data-bsk-error style='color:#fca5a5'></p>" +
+    "</div>"
+}
+
+funcion validar(nombre: texto, correo: texto) -> texto {
+  si (nombre == "") { retornar "Falta el nombre." }
+  si (correo == "") { retornar "Falta el correo." }
+  retornar "OK: " + nombre + " <" + correo + ">"
+}
