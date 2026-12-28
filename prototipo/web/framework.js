@@ -1,5 +1,5 @@
-// Mini runtime web BASILISCO (puente formal JS <-> BASILISCO)
-// Punto 2 gate: eventos/componentes mínimos.
+// Mini-framework BASILISCO Web (experimental, frontend navegador)
+// Puente: JS (estado/eventos/DOM) <-> BASILISCO (lógica/render)
 
 export async function crearRuntime({ pkgUrl = './pkg/basilisco.js' } = {}) {
   const mod = await import(pkgUrl);
@@ -8,47 +8,43 @@ export async function crearRuntime({ pkgUrl = './pkg/basilisco.js' } = {}) {
 }
 
 export function crearApp({ mod, root, source, state = {}, render, actions = {} }) {
-  if (!mod) throw new Error('mod WASM requerido');
-  if (!root) throw new Error('root requerido');
-  if (!source) throw new Error('source BASILISCO requerido');
-  if (!render) throw new Error('nombre de función render requerido');
+  if (!mod) throw new Error('crearApp: falta mod');
+  if (!root) throw new Error('crearApp: falta root');
+  if (!source) throw new Error('crearApp: falta source');
+  if (!render) throw new Error('crearApp: falta render');
 
   async function invocar(nombre, args = []) {
     const raw = await mod.invocar_funcion_con_args_async(source, nombre, JSON.stringify(args));
     const r = JSON.parse(raw);
-    if (!r.ok) throw new Error(r.error || 'error BASILISCO');
+    if (!r.ok) throw new Error(r.error || `Error al invocar ${nombre}`);
     return r;
   }
 
-  async function pintar() {
+  async function mount() {
     const r = await invocar(render, [JSON.stringify(state)]);
     root.innerHTML = r.resultado ?? '';
-    enlazar();
+    bind();
   }
 
-  function enlazar() {
+  function bind() {
     root.querySelectorAll('[data-bsk-action]').forEach((el) => {
       const action = el.getAttribute('data-bsk-action');
       const event = el.getAttribute('data-bsk-event') || 'click';
-      if (el.__bskBound) return;
-      el.__bskBound = true;
       el.addEventListener(event, async (ev) => {
         ev.preventDefault?.();
         const fn = actions[action];
-        if (!fn) return;
-        const payload = el.getAttribute('data-bsk-payload');
-        const next = await fn({ state, payload, el, ev, invocar });
-        if (next && typeof next === 'object') {
-          Object.assign(state, next);
+        if (typeof fn !== 'function') return;
+        try {
+          const patch = await fn({ state, root, el, ev, invocar });
+          if (patch && typeof patch === 'object') Object.assign(state, patch);
+          await mount();
+        } catch (err) {
+          console.error('[basilisco-app]', err);
+          root.querySelector('[data-bsk-error]')?.replaceChildren(document.createTextNode(String(err.message || err)));
         }
-        await pintar();
-      });
+      }, { once: false });
     });
   }
 
-  return {
-    state,
-    invocar,
-    mount: pintar,
-  };
+  return { state, invocar, mount };
 }

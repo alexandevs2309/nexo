@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BASILISCO Componentes</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#0f172a;color:#e5e7eb;margin:0}
+    .wrap{max-width:900px;margin:32px auto;padding:0 20px}
+    .card{background:#111827;border:1px solid #243041;border-radius:14px;padding:18px;margin-bottom:16px}
+    button{background:#1f2937;color:#e5e7eb;border:1px solid #334155;border-radius:10px;padding:8px 12px;cursor:pointer;margin-right:8px}
+    input{background:#0b1220;color:#e5e7eb;border:1px solid #334155;border-radius:10px;padding:8px 10px}
+    .muted{color:#94a3b8}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Componentes (mini-framework)</h1>
+    <p class="muted">BASILISCO renderiza. JS maneja eventos/estado.</p>
+    <div id="app" class="card">Cargando...</div>
+  </div>
+  <script type="module">
+    import { crearRuntime } from './framework.js';
+    const source = `funcion render_app(estado_json: texto) -> texto {
+  retornar "<h2>Contador</h2><p>Estado: " + estado_json + "</p>" +
+    "<button data-action='dec'>-1</button><button data-action='inc'>+1</button>" +
+    "<hr style='border-color:#243041;margin:16px 0'/>" +
+    "<h2>Saludo</h2><input id='nombre' placeholder='nombre'/> <button data-action='saludar'>Saludar</button>"
+}
+funcion inc(actual: entero) -> entero { retornar actual + 1 }
+funcion dec(actual: entero) -> entero { retornar actual - 1 }
+funcion saludar(nombre: texto) -> texto {
+  si (nombre == "") { retornar "Escribe un nombre" }
+  retornar "Hola, " + nombre + "!"
+}`;
+    const mod = await crearRuntime({ pkgUrl: '../pkg/basilisco.js' });
+    const root = document.getElementById('app');
+    const state = { count: 0, greeting: '' };
+
+    async function call(fn, args){ const r=JSON.parse(await mod.invocar_funcion_con_args_async(source,fn,JSON.stringify(args))); if(!r.ok) throw new Error(r.error); return r.resultado; }
+    async function paint(){
+      const html = await call('render_app',[JSON.stringify(state)]);
+      root.innerHTML = html + `<p class="muted">Saludo: ${state.greeting}</p>`;
+      root.querySelector("[data-action='inc']").onclick = async ()=>{ state.count=Number(await call('inc',[state.count])); paint(); };
+      root.querySelector("[data-action='dec']").onclick = async ()=>{ state.count=Number(await call('dec',[state.count])); paint(); };
+      root.querySelector("[data-action='saludar']").onclick = async ()=>{ state.greeting = await call('saludar',[root.querySelector('#nombre').value||'']); paint(); };
+    }
+    paint();
+  </script>
+</body>
+</html>

@@ -1,32 +1,20 @@
 # Plantilla Web BASILISCO (experimental)
 
-Estructura mínima:
+Plantilla oficial (mini-framework experimental).
+
+## Estructura
 - `index.html` — página
-- `main.js` — arranque app (JS)
+- `main.js` — arranque app
 - `app.bsk` — lógica/render BASILISCO
-- `framework.js` — runtime puente (copiar desde `prototipo/web/framework.js`)
-- `pkg/` — paquete wasm-web (`basilisco.js` + `.wasm`)
+- `framework.js` — runtime puente JS <-> BASILISCO
+- `pkg/` — paquete wasm-web (copiar/build)
 
-## Build (desde repo)
-```bash
-cd prototipo
-wasm-pack build --target web --out-dir web/pkg -- --features wasm-web
-```
-
-## Preparar proyecto
+## Usar
 ```bash
 cp -r prototipo/plantillas/web mi-app
-cp prototipo/web/framework.js mi-app/framework.js
 cp -r prototipo/web/pkg mi-app/pkg
-```
-
-## Ejecutar
-```bash
 cd mi-app
 python3 -m http.server 8080 --bind 127.0.0.1
-# abrir http://127.0.0.1:8080
 ```
 
-## Notas
-- JS maneja eventos/DOM; BASILISCO maneja lógica/render.
-- ABI web v1: ver `10-especificacion/wasm-abi-web-v1.md`.
+Abrir `http://127.0.0.1:8080/`.
