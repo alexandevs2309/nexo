@@ -1,6 +1,8 @@
 # ABI Web v1 (BASILISCO wasm-web) — contrato
 
-Estado: borrador estable (Punto 1 gate framework). Feature: `wasm-web`.
+Estado: **CONGELADA (v1)**. Feature: `wasm-web`.
+
+Regla de compatibilidad: no romper nombres, parámetros ni forma del JSON en v1. Cualquier cambio incompatible requiere nueva versión (v2) y nota de migración.
 
 ## Funciones exportadas (JS)
 - `version() -> string`

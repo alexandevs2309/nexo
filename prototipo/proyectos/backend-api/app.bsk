@@ -1,0 +1,38 @@
+funcion responder_json(conn, status, body) {
+  http_responder(conn, status, "Content-Type: application/json; charset=utf-8", body)
+}
+
+funcion manejar(conn) {
+  sea metodo = http_req_metodo(conn)
+  sea ruta = http_req_path(conn)
+
+  si (metodo == "GET" y ruta == "/salud") {
+    responder_json(conn, 200, "{\"ok\":true,\"servicio\":\"notas-api\"}")
+    retornar 0
+  }
+
+  si (metodo == "GET" y ruta == "/info") {
+    responder_json(conn, 200, "{\"nombre\":\"notas-api\",\"version\":\"0.1\"}")
+    retornar 0
+  }
+
+  si (metodo == "POST" y ruta == "/tareas") {
+    sea cuerpo = http_req_cuerpo(conn)
+    si (cuerpo == "") {
+      responder_json(conn, 400, "{\"error\":\"body requerido\"}")
+      retornar 0
+    }
+    responder_json(conn, 201, "{\"ok\":true,\"recibido\":" + cuerpo + "}")
+    retornar 0
+  }
+
+  responder_json(conn, 404, "{\"error\":\"ruta no encontrada\"}")
+  retornar 0
+}
+
+funcion main() -> entero {
+  sea server = http_escuchar("127.0.0.1", 8080)
+  mostrar("notas-api en http://127.0.0.1:8080")
+  http_servir(server, "manejar")
+  retornar 0
+}
