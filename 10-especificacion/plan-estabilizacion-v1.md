@@ -52,22 +52,29 @@ Evidencia:
 
 Criterio de cierre: cumplido.
 
-## Bloque 4 — Mejoras por fricción real (lote 1) — CERRADO (2026-12-28)
+## Bloque 4 — Mejoras por fricción real — CERRADO (2026-12-28)
 **Meta:** mejorar por evidencia, no por suposición.
 
-Tareas:
-- [x] DX backend: plantilla oficial mínima `prototipo/plantillas/backend-api/` (helper `responder_json`, patrón router).
-- [x] Doc/smoke de plantilla backend.
+Lote 1:
+- [x] DX backend: plantilla oficial mínima `prototipo/plantillas/backend-api/`.
+
+Lote 2:
+- [x] Helper `query_param` (caso simple) en plantilla backend + smoke.
+
+Lote 3:
+- [x] Helpers reutilizables copyables (`util_http.bsk`) y docs.
+
+Lote 4:
+- [x] DX web más pulida (`web_app.sh smoke`) + docs de comandos + smoke CI plantilla backend.
 
 Evidencia:
-- `prototipo/plantillas/backend-api/app.bsk`
-- `prototipo/plantillas/backend-api/README.md`
-- `prototipo/plantillas/backend-api/smoke.sh` (SMOKE BACKEND TEMPLATE OK)
+- `prototipo/plantillas/backend-api/` (`app.bsk`, `util_http.bsk`, `README.md`, `smoke.sh`)
+- `prototipo/scripts/web_app.sh`
+- `10-especificacion/comandos-uso-rapido.md`
+- `.github/workflows/ci.yml`
+- Smokes locales OK.
 
-Pendiente (backlog, no iniciado):
-- helper `query_param` robusto / JSON response helper en runtime o stdlib
-- router/middleware reusable como módulo
-- dev server integrado / DX web más pulida
+Nota: mejoras futuras opcionales (fuera de este plan): parser query más robusto, router/middleware importable nativo.
 
 
 ## Regla de trabajo
