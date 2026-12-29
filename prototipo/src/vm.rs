@@ -1238,6 +1238,29 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo(
+            "kv_sumar",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_sumar".into(), esperado: 2, obtenido: args.len() }); }
+                let clave = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let delta = match &args[1] { Valor::Entero(n)=>*n, _=> return Err(ErrorVm::TipoEsperado { esperado:"entero", encontrado:"otro" }) };
+                let mut g = crate::evaluador::KV_GLOBAL.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<kv>".into(), detalle:"mutex envenenado".into() })?;
+                let actual: i64 = g.get(&clave).and_then(|v| v.parse().ok()).unwrap_or(0);
+                let nuevo = actual + delta;
+                g.insert(clave, nuevo.to_string());
+                Ok(Valor::Entero(nuevo))
+            }),
+        );
+        self.registrar_nativo(
+            "kv_guardar_si_no_existe",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_guardar_si_no_existe".into(), esperado: 2, obtenido: args.len() }); }
+                let clave = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let valor = match &args[1] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let mut g = crate::evaluador::KV_GLOBAL.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<kv>".into(), detalle:"mutex envenenado".into() })?;
+                if g.contains_key(&clave) { Ok(Valor::Logico(false)) } else { g.insert(clave, valor); Ok(Valor::Logico(true)) }
+            }),
+        );
+        self.registrar_nativo(
             "kv_borrar",
             std::sync::Arc::new(|args: &[Valor]| {
                 if args.len() != 1 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_borrar".into(), esperado: 1, obtenido: args.len() }); }

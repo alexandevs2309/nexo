@@ -13,6 +13,7 @@
 
 ## Primitiva KV compartida (nuevo, mínimo)
 - `kv_guardar(clave, valor_texto)` / `kv_leer(clave)` / `kv_existe(clave)` / `kv_borrar(clave)` / `kv_claves()`
+- Atómicas: `kv_sumar(clave, delta_entero)` (RMW atómico, retorna nuevo valor), `kv_guardar_si_no_existe(clave, valor)` (set-if-absent).
 - Estado global en proceso (Mutex), visible entre workers.
-- Límite: RMW no atómico a nivel BSK (leer-modificar-guardar son 2 llamadas). Para contadores/colas usar storage externo o futura primitiva atómica.
-- Smoke: `prototipo/proyectos/backend-tareas/smoke_kv.sh`.
+- Límite: operaciones compuestas más allá de sumar/set-if-absent siguen siendo no atómicas a nivel BSK.
+- Smokes: `prototipo/proyectos/backend-tareas/smoke_kv.sh`, `smoke_kv_atomico.sh`.
