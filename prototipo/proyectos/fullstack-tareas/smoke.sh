@@ -22,6 +22,11 @@ echo "$lista" | grep -q '"titulo":"dos"' || { echo "FAIL lista2: $lista"; exit 1
 echo "$lista" | grep -q '"titulo":"t5"' || { echo "FAIL lista5: $lista"; exit 1; }
 metrics=$(curl -s "http://127.0.0.1:${PORT}/api/metricas")
 echo "$metrics" | grep -q 'requests_total' || { echo "FAIL metrics: $metrics"; exit 1; }
+# auth
+unauth=$(curl -s "http://127.0.0.1:${PORT}/api/privado")
+echo "$unauth" | grep -q 'no autorizado' || { echo "FAIL auth: $unauth"; exit 1; }
+auth=$(curl -s -H "Authorization: Bearer demo-token" "http://127.0.0.1:${PORT}/api/privado")
+echo "$auth" | grep -q '"privado":true' || { echo "FAIL auth2: $auth"; exit 1; }
 html=$(curl -s "http://127.0.0.1:${PORT}/")
 echo "$html" | grep -q 'Tareas' || { echo FAIL html; exit 1; }
 echo "SMOKE FULLSTACK TAREAS OK"

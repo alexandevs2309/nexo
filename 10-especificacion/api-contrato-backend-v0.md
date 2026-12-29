@@ -11,6 +11,7 @@
 - `query_param(conn, nombre)`
 - `requerir_texto(valor, nombre, max_len)` -> `""` si ok, o mensaje de error
 - `requerir_auth(conn, token_esperado)` -> `""` si ok, o `"no autorizado"`
+- `rate_limit(conn, limite)` -> `""` si ok, o `"rate limit"` (contador KV por IP/header; sin TTL, mínimo)
 
 ## Seguridad/validación mínima
 - Validar body/params requeridos y longitud.

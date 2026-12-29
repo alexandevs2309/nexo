@@ -44,6 +44,16 @@ publico funcion requerir_texto(valor, nombre, max_len) {
 publico funcion requerir_auth(conn, token_esperado) {
   si (token_esperado == "") { retornar "" }
   sea auth = http_req_header(conn, "Authorization")
-  si (auth == ("Bearer " + token_esperado)) { retornar "" }
+  si (auth == nulo) { retornar "no autorizado" }
+  si (texto(auth) == ("Bearer " + token_esperado)) { retornar "" }
   retornar "no autorizado"
+}
+
+publico funcion rate_limit(conn, limite) {
+  sea ip = http_req_header(conn, "X-Forwarded-For")
+  si (ip == "" o ip == nulo) { ip = "local" }
+  sea clave = "rl:" + texto(ip)
+  sea n = kv_sumar(clave, 1)
+  si (n > limite) { retornar "rate limit" }
+  retornar ""
 }

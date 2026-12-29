@@ -16,7 +16,21 @@ funcion manejar(conn) {
     http.responder_json(conn, 200, kv_lista_leer("tareas"))
     retornar 0
   }
+  si (metodo == "GET" y ruta == "/api/privado") {
+    sea eauth = http.requerir_auth(conn, "demo-token")
+    si (eauth != "") {
+      http.responder_error(conn, 401, eauth)
+      retornar 0
+    }
+    http.responder_json(conn, 200, "{\"ok\":true,\"privado\":true}")
+    retornar 0
+  }
   si (metodo == "POST" y ruta == "/api/tareas") {
+    sea rl = http.rate_limit(conn, 30)
+    si (rl != "") {
+      http.responder_error(conn, 429, rl)
+      retornar 0
+    }
     sea cuerpo = http_req_cuerpo(conn)
     si (cuerpo == "") {
       http.responder_error(conn, 400, "body requerido")
