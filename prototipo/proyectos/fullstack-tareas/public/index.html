@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BASILISCO Tareas</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background:#0f172a; color:#e5e7eb; padding:24px; }
+    .card { max-width:620px; margin:0 auto; background:#111827; border:1px solid #243041; border-radius:14px; padding:20px; }
+    input,button { padding:10px 12px; border-radius:10px; border:1px solid #334155; background:#0b1220; color:#e5e7eb; }
+    button { background:#1e293b; cursor:pointer; }
+    li { padding:8px 0; border-bottom:1px solid #243041; }
+    .row{display:flex; gap:8px; margin:12px 0;}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Tareas (Fullstack BASILISCO)</h1>
+    <div class="row">
+      <input id="titulo" placeholder="Nueva tarea..." />
+      <button id="agregar">Agregar</button>
+    </div>
+    <ul id="lista"></ul>
+    <p id="estado"></p>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
