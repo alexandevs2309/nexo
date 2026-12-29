@@ -1209,6 +1209,53 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo(
+            "kv_guardar",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_guardar".into(), esperado: 2, obtenido: args.len() }); }
+                let clave = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let valor = match &args[1] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let mut g = crate::evaluador::KV_GLOBAL.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<kv>".into(), detalle:"mutex envenenado".into() })?;
+                g.insert(clave, valor);
+                Ok(Valor::Nulo)
+            }),
+        );
+        self.registrar_nativo(
+            "kv_leer",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_leer".into(), esperado: 1, obtenido: args.len() }); }
+                let clave = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let g = crate::evaluador::KV_GLOBAL.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<kv>".into(), detalle:"mutex envenenado".into() })?;
+                Ok(Valor::Texto(g.get(&clave).cloned().unwrap_or_default()))
+            }),
+        );
+        self.registrar_nativo(
+            "kv_existe",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_existe".into(), esperado: 1, obtenido: args.len() }); }
+                let clave = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let g = crate::evaluador::KV_GLOBAL.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<kv>".into(), detalle:"mutex envenenado".into() })?;
+                Ok(Valor::Logico(g.contains_key(&clave)))
+            }),
+        );
+        self.registrar_nativo(
+            "kv_borrar",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_borrar".into(), esperado: 1, obtenido: args.len() }); }
+                let clave = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let mut g = crate::evaluador::KV_GLOBAL.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<kv>".into(), detalle:"mutex envenenado".into() })?;
+                g.remove(&clave);
+                Ok(Valor::Nulo)
+            }),
+        );
+        self.registrar_nativo(
+            "kv_claves",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if !args.is_empty() { return Err(ErrorVm::FirmaInvalida { funcion: "kv_claves".into(), esperado: 0, obtenido: args.len() }); }
+                let g = crate::evaluador::KV_GLOBAL.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<kv>".into(), detalle:"mutex envenenado".into() })?;
+                Ok(Valor::Lista(g.keys().cloned().map(Valor::Texto).collect()))
+            }),
+        );
+        self.registrar_nativo(
             "http_responder_archivo",
             std::sync::Arc::new(|args: &[Valor]| {
                 if args.len() != 4 {

@@ -10,3 +10,9 @@
 
 ## Ejemplo
 - `prototipo/proyectos/backend-tareas/` usa estado en memoria con 1 worker.
+
+## Primitiva KV compartida (nuevo, mínimo)
+- `kv_guardar(clave, valor_texto)` / `kv_leer(clave)` / `kv_existe(clave)` / `kv_borrar(clave)` / `kv_claves()`
+- Estado global en proceso (Mutex), visible entre workers.
+- Límite: RMW no atómico a nivel BSK (leer-modificar-guardar son 2 llamadas). Para contadores/colas usar storage externo o futura primitiva atómica.
+- Smoke: `prototipo/proyectos/backend-tareas/smoke_kv.sh`.
