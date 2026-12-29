@@ -20,8 +20,8 @@
 - Nativo: import real probado.
 - Web: estrategia definida (bundle), no FS runtime.
 
-## Bundler web (simple, 1 nivel)
+## Bundler web (simple, multi-nivel)
 - Script: `prototipo/web/bundle_bsk.sh`
 - Uso: `bash prototipo/web/bundle_bsk.sh app.bsk app.bundle.bsk`
-- Inlina `usar "mod.bsk" como alias` y reemplaza `alias.` por llamadas globales.
-- Limitaciones: 1 nivel, reemplazo textual simple, sin resolución de paquetes.
+- Inlina `usar "mod.bsk" como alias` (recursivo, multi-nivel) y reemplaza `alias.` por llamadas globales.
+- Limitaciones: reemplazo textual simple, sin `importar ...` (usa `usar ... como ...`), sin resolución de paquetes remotos.
