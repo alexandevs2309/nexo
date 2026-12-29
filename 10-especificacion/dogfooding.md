@@ -3,7 +3,7 @@
 ## Apps/proyectos (pequeños, reales como prueba)
 - Frontend: `prototipo/proyectos/frontend-notas/`, `frontend-notas-pro/`, `ejemplos/web-async/`, `ejemplos/web-tareas-v3/`
 - Backend: `prototipo/proyectos/backend-api/`, `prototipo/proyectos/backend-tareas/`
-- Fullstack: `prototipo/proyectos/fullstack-hola/`
+- Fullstack: `prototipo/proyectos/fullstack-hola/`, `prototipo/proyectos/fullstack-kv/` (KV atómico, 2 workers)
 
 ## Qué valida
 - Render/acciones/estado (web)

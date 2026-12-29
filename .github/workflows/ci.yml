@@ -189,3 +189,5 @@ jobs:
         run: bash prototipo/proyectos/backend-tareas/smoke_kv.sh
       - name: Smoke backend kv atomico
         run: bash prototipo/proyectos/backend-tareas/smoke_kv_atomico.sh
+      - name: Smoke fullstack kv
+        run: bash prototipo/proyectos/fullstack-kv/smoke.sh

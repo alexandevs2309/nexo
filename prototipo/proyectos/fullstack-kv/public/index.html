@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BASILISCO Fullstack KV</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background:#0f172a; color:#e5e7eb; padding:24px; }
+    .card { max-width:520px; margin:0 auto; background:#111827; border:1px solid #243041; border-radius:14px; padding:20px; }
+    button { padding:10px 14px; border-radius:10px; border:1px solid #334155; background:#1e293b; color:#e5e7eb; cursor:pointer; }
+    #n { font-size:40px; margin:12px 0; }
+    .muted { color:#94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Contador compartido (KV)</h1>
+    <p class="muted">Backend BASILISCO + estado KV atómico (2 workers).</p>
+    <div id="n">-</div>
+    <button id="inc">Incrementar</button>
+    <p id="estado" class="muted"></p>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+usar "util_http.bsk" como http
+
+funcion manejar(conn) {
+  sea metodo = http_req_metodo(conn)
+  sea ruta = http_req_path(conn)
+
+  si (metodo == "GET" y ruta == "/api/salud") {
+    http.responder_json(conn, 200, "{\"ok\":true}")
+    retornar 0
+  }
+
+  si (metodo == "GET" y ruta == "/api/contador") {
+    sea n = kv_leer("contador")
+    si (n == "") { n = "0" }
+    http.responder_json(conn, 200, "{\"n\":" + n + "}")
+    retornar 0
+  }
+
+  si (metodo == "POST" y ruta == "/api/inc") {
+    sea n = kv_sumar("contador", 1)
+    http.responder_json(conn, 200, "{\"n\":" + texto(n) + "}")
+    retornar 0
+  }
+
+  si (metodo == "GET" y ruta == "/") {
+    http_responder_archivo(conn, 200, "text/html; charset=utf-8", "public/index.html")
+    retornar 0
+  }
+  si (metodo == "GET" y ruta == "/app.js") {
+    http_responder_archivo(conn, 200, "application/javascript; charset=utf-8", "public/app.js")
+    retornar 0
+  }
+
+  http.responder_json(conn, 404, "{\"error\":\"ruta no encontrada\"}")
+  retornar 0
+}
+
+funcion main() -> entero {
+  sea server = http_escuchar("127.0.0.1", 8080)
+  mostrar("Fullstack KV en http://127.0.0.1:8080")
+  http_servir(server, "manejar", 30000, 2)
+  retornar 0
+}
