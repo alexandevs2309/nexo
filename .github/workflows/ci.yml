@@ -183,3 +183,5 @@ jobs:
         run: bash prototipo/proyectos/backend-tareas/smoke_concurrencia.sh
       - name: Smoke backend carga basica
         run: bash prototipo/proyectos/backend-tareas/smoke_carga.sh
+      - name: Smoke bundle web
+        run: bash prototipo/web/smoke-bundle.sh
