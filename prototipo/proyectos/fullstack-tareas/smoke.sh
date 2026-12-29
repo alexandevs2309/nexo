@@ -13,9 +13,13 @@ for i in $(seq 1 40); do curl -s "http://127.0.0.1:${PORT}/api/salud" >/dev/null
 [ "$(curl -s http://127.0.0.1:${PORT}/api/salud)" = '{"ok":true}' ] || { echo FAIL salud; exit 1; }
 curl -s -X POST "http://127.0.0.1:${PORT}/api/tareas" -d '{"titulo":"uno"}' >/dev/null
 curl -s -X POST "http://127.0.0.1:${PORT}/api/tareas" -d '{"titulo":"dos"}' >/dev/null
+pids=()
+for i in 3 4 5; do curl -s -X POST "http://127.0.0.1:${PORT}/api/tareas" -d "{\"titulo\":\"t$i\"}" >/dev/null & pids+=($!); done
+for p in "${pids[@]}"; do wait "$p"; done
 lista=$(curl -s "http://127.0.0.1:${PORT}/api/tareas")
 echo "$lista" | grep -q '"titulo":"uno"' || { echo "FAIL lista: $lista"; exit 1; }
 echo "$lista" | grep -q '"titulo":"dos"' || { echo "FAIL lista2: $lista"; exit 1; }
+echo "$lista" | grep -q '"titulo":"t5"' || { echo "FAIL lista5: $lista"; exit 1; }
 metrics=$(curl -s "http://127.0.0.1:${PORT}/api/metricas")
 echo "$metrics" | grep -q 'requests_total' || { echo "FAIL metrics: $metrics"; exit 1; }
 html=$(curl -s "http://127.0.0.1:${PORT}/")

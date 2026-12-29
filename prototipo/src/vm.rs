@@ -1261,6 +1261,31 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo(
+            "kv_lista_agregar",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_lista_agregar".into(), esperado: 2, obtenido: args.len() }); }
+                let clave = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let item = match &args[1] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let mut g = crate::evaluador::KV_GLOBAL.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<kv>".into(), detalle:"mutex envenenado".into() })?;
+                let actual = g.get(&clave).cloned().unwrap_or_else(|| "[]".to_string());
+                let mut arr: Vec<serde_json::Value> = serde_json::from_str(&actual).unwrap_or_else(|_| vec![]);
+                let val: serde_json::Value = serde_json::from_str(&item).unwrap_or(serde_json::Value::String(item));
+                arr.push(val);
+                let nuevo = serde_json::to_string(&arr).unwrap_or_else(|_| "[]".to_string());
+                g.insert(clave, nuevo.clone());
+                Ok(Valor::Texto(nuevo))
+            }),
+        );
+        self.registrar_nativo(
+            "kv_lista_leer",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 1 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_lista_leer".into(), esperado: 1, obtenido: args.len() }); }
+                let clave = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let g = crate::evaluador::KV_GLOBAL.lock().map_err(|_| ErrorVm::ErrorDeRed { url:"<kv>".into(), detalle:"mutex envenenado".into() })?;
+                Ok(Valor::Texto(g.get(&clave).cloned().unwrap_or_else(|| "[]".to_string())))
+            }),
+        );
+        self.registrar_nativo(
             "kv_borrar",
             std::sync::Arc::new(|args: &[Valor]| {
                 if args.len() != 1 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_borrar".into(), esperado: 1, obtenido: args.len() }); }

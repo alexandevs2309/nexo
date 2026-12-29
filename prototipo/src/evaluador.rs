@@ -950,6 +950,8 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "kv_existe",
     "kv_sumar",
     "kv_guardar_si_no_existe",
+    "kv_lista_agregar",
+    "kv_lista_leer",
     "http_responder_chunked",
     "https_escuchar",
     "http_responder_inicio",
@@ -5411,6 +5413,8 @@ fn es_builtin(nombre: &str) -> bool {
             | "kv_existe"
             | "kv_sumar"
             | "kv_guardar_si_no_existe"
+            | "kv_lista_agregar"
+            | "kv_lista_leer"
             | "http_metricas"
             | "http_responder_chunked"
             | "https_escuchar"
@@ -9960,6 +9964,29 @@ fn evaluar_builtin_http_respuesta(
                 g.insert(clave, valor);
                 Ok(Valor::Logico(true))
             }
+        }
+        "kv_lista_agregar" => {
+            if args.len() != 2 {
+                return Err(err_builtin(CausaError::FirmaInvalida { funcion: nombre.to_string(), esperado: 2, obtenido: args.len() }, linea, columna));
+            }
+            let clave = match &args[0] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let item = match &args[1] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let mut g = KV_GLOBAL.lock().map_err(|_| err_builtin(CausaError::ErrorDeRed { url: "<kv>".into(), detalle: "mutex envenenado".into() }, linea, columna))?;
+            let actual = g.get(&clave).cloned().unwrap_or_else(|| "[]".to_string());
+            let mut arr: Vec<serde_json::Value> = serde_json::from_str(&actual).unwrap_or_else(|_| vec![]);
+            let val: serde_json::Value = serde_json::from_str(&item).unwrap_or(serde_json::Value::String(item));
+            arr.push(val);
+            let nuevo = serde_json::to_string(&arr).unwrap_or_else(|_| "[]".to_string());
+            g.insert(clave, nuevo.clone());
+            Ok(Valor::Texto(nuevo))
+        }
+        "kv_lista_leer" => {
+            if args.len() != 1 {
+                return Err(err_builtin(CausaError::FirmaInvalida { funcion: nombre.to_string(), esperado: 1, obtenido: args.len() }, linea, columna));
+            }
+            let clave = match &args[0] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let g = KV_GLOBAL.lock().map_err(|_| err_builtin(CausaError::ErrorDeRed { url: "<kv>".into(), detalle: "mutex envenenado".into() }, linea, columna))?;
+            Ok(Valor::Texto(g.get(&clave).cloned().unwrap_or_else(|| "[]".to_string())))
         }
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),

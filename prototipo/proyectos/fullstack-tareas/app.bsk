@@ -1,18 +1,5 @@
 usar "util_http.bsk" como http
 
-funcion obtener_tareas() {
-  si (kv_existe("tareas")) {
-    sea txt = kv_leer("tareas")
-    si (txt == "") { retornar [] }
-    retornar json_parsear(txt)
-  }
-  retornar []
-}
-
-funcion guardar_tareas(tareas) {
-  kv_guardar("tareas", json_serializar(tareas))
-}
-
 funcion manejar(conn) {
   sea metodo = http_req_metodo(conn)
   sea ruta = http_req_path(conn)
@@ -26,7 +13,7 @@ funcion manejar(conn) {
     retornar 0
   }
   si (metodo == "GET" y ruta == "/api/tareas") {
-    http.responder_json(conn, 200, json_serializar(obtener_tareas()))
+    http.responder_json(conn, 200, kv_lista_leer("tareas"))
     retornar 0
   }
   si (metodo == "POST" y ruta == "/api/tareas") {
@@ -43,11 +30,9 @@ funcion manejar(conn) {
       retornar 0
     }
     sea id = kv_sumar("next_id", 1)
-    sea tarea = json_parsear("{\"id\":" + texto(id) + ",\"titulo\":\"" + texto(titulo) + "\"}")
-    sea tareas = obtener_tareas()
-    tareas = agregar(tareas, tarea)
-    guardar_tareas(tareas)
-    http.responder_json(conn, 201, json_serializar(tarea))
+    sea tarea_json = "{\"id\":" + texto(id) + ",\"titulo\":\"" + texto(titulo) + "\"}"
+    kv_lista_agregar("tareas", tarea_json)
+    http.responder_json(conn, 201, tarea_json)
     retornar 0
   }
   si (metodo == "GET" y ruta == "/") {
@@ -65,6 +50,6 @@ funcion manejar(conn) {
 funcion main() -> entero {
   sea server = http_escuchar("127.0.0.1", 8080)
   mostrar("Fullstack tareas en http://127.0.0.1:8080")
-  http_servir(server, "manejar", 30000, 1)
+  http_servir(server, "manejar", 30000, 2)
   retornar 0
 }
