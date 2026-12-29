@@ -7178,6 +7178,14 @@ fn comparables(a: &TipoSem, b: &TipoSem) -> bool {
     if matches!(a, TipoSem::Param(_)) || matches!(b, TipoSem::Param(_)) {
         return false;
     }
+    // Nulo/Logico comparables en ==/!= incluso con tipos distintos (resultado false/true).
+    if matches!(a, TipoSem::Nulo) || matches!(b, TipoSem::Nulo) {
+        return true;
+    }
+    if matches!(a, TipoSem::Logico) || matches!(b, TipoSem::Logico) {
+        // Logico==Logico ya cae por compatible; esto cubre mixtos.
+        return true;
+    }
     if compatible(a, b) {
         return true;
     }

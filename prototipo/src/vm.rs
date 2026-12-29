@@ -3633,20 +3633,16 @@ fn comparar_igualdad(a: &Valor, b: &Valor, igual: bool) -> Result<Valor, ErrorVm
         if matches!((a, b), (Valor::Nulo, Valor::Nulo)) {
             return Ok(Valor::Logico(igual));
         }
-        return Err(ErrorVm::TiposIncompatibles {
-            izquierdo: a.nombre_tipo(),
-            derecho: b.nombre_tipo(),
-        });
+        // Tipos distintos en ==/!= : no-igual (no error)
+        return Ok(Valor::Logico(!igual));
     }
     if matches!(a, Valor::Logico(_)) || matches!(b, Valor::Logico(_)) {
         return match (a, b) {
             (Valor::Logico(x), Valor::Logico(y)) => {
                 Ok(Valor::Logico(if igual { x == y } else { x != y }))
             }
-            _ => Err(ErrorVm::TiposIncompatibles {
-                izquierdo: a.nombre_tipo(),
-                derecho: b.nombre_tipo(),
-            }),
+            // Tipos distintos en ==/!= : no-igual (no error)
+            _ => Ok(Valor::Logico(!igual)),
         };
     }
     let eq = match (a, b) {

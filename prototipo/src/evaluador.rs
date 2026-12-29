@@ -5232,8 +5232,12 @@ fn comparar(
         ));
     }
     if matches!(va, Valor::Nulo) || matches!(vb, Valor::Nulo) {
-        if permitir_igualdad_nulo && matches!((&va, &vb), (Valor::Nulo, Valor::Nulo)) {
-            return Ok(Valor::Logico(pred(std::cmp::Ordering::Equal)));
+        if permitir_igualdad_nulo {
+            if matches!((&va, &vb), (Valor::Nulo, Valor::Nulo)) {
+                return Ok(Valor::Logico(pred(std::cmp::Ordering::Equal)));
+            }
+            // != tipos en ==/!= : no-igual (no error)
+            return Ok(Valor::Logico(pred(std::cmp::Ordering::Less)));
         }
         return Err(error(
             CausaError::TiposIncompatibles {
@@ -5245,8 +5249,12 @@ fn comparar(
         ));
     }
     if matches!(va, Valor::Logico(_)) || matches!(vb, Valor::Logico(_)) {
-        if permitir_igualdad_nulo && let (Valor::Logico(x), Valor::Logico(y)) = (&va, &vb) {
-            return Ok(Valor::Logico(pred(x.cmp(y))));
+        if permitir_igualdad_nulo {
+            if let (Valor::Logico(x), Valor::Logico(y)) = (&va, &vb) {
+                return Ok(Valor::Logico(pred(x.cmp(y))));
+            }
+            // != tipos en ==/!= : no-igual (no error)
+            return Ok(Valor::Logico(pred(std::cmp::Ordering::Less)));
         }
         return Err(error(
             CausaError::TiposIncompatibles {
