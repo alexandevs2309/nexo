@@ -25,6 +25,21 @@ funcion manejar(conn) {
     http.responder_json(conn, 200, "{\"ok\":true,\"privado\":true}")
     retornar 0
   }
+  si (metodo == "GET" y ruta == "/api/privado_jwt") {
+    sea auth = http_req_header(conn, "Authorization")
+    si (auth == nulo) {
+      http.responder_error(conn, 401, "no autorizado")
+      retornar 0
+    }
+    sea token = reemplazar(texto(auth), "Bearer ", "")
+    sea claims = jwt_verificar_hs256(token, "mi-secreto")
+    si (claims == "") {
+      http.responder_error(conn, 401, "token invalido")
+      retornar 0
+    }
+    http.responder_json(conn, 200, claims)
+    retornar 0
+  }
   si (metodo == "POST" y ruta == "/api/tareas") {
     sea rl = http.rate_limit(conn, 30)
     si (rl != "") {

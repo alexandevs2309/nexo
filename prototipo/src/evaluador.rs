@@ -952,6 +952,10 @@ pub const NOMBRES_RESERVADOS: &[&str] = &[
     "kv_guardar_si_no_existe",
     "kv_lista_agregar",
     "kv_lista_leer",
+    "jwt_firmar_hs256",
+    "jwt_verificar_hs256",
+    "db_ejecutar",
+    "db_consultar",
     "http_responder_chunked",
     "https_escuchar",
     "http_responder_inicio",
@@ -5415,6 +5419,10 @@ fn es_builtin(nombre: &str) -> bool {
             | "kv_guardar_si_no_existe"
             | "kv_lista_agregar"
             | "kv_lista_leer"
+            | "jwt_firmar_hs256"
+            | "jwt_verificar_hs256"
+            | "db_ejecutar"
+            | "db_consultar"
             | "http_metricas"
             | "http_responder_chunked"
             | "https_escuchar"
@@ -9987,6 +9995,72 @@ fn evaluar_builtin_http_respuesta(
             let clave = match &args[0] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
             let g = KV_GLOBAL.lock().map_err(|_| err_builtin(CausaError::ErrorDeRed { url: "<kv>".into(), detalle: "mutex envenenado".into() }, linea, columna))?;
             Ok(Valor::Texto(g.get(&clave).cloned().unwrap_or_else(|| "[]".to_string())))
+        }
+        "jwt_firmar_hs256" => {
+            if args.len() != 2 {
+                return Err(err_builtin(CausaError::FirmaInvalida { funcion: nombre.to_string(), esperado: 2, obtenido: args.len() }, linea, columna));
+            }
+            let claims_json = match &args[0] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let secreto = match &args[1] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let claims: serde_json::Value = serde_json::from_str(&claims_json).map_err(|e| err_builtin(CausaError::ErrorDeRed { url: "<jwt>".into(), detalle: e.to_string() }, linea, columna))?;
+            let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256);
+            let key = jsonwebtoken::EncodingKey::from_secret(secreto.as_bytes());
+            let token = jsonwebtoken::encode(&header, &claims, &key).map_err(|e| err_builtin(CausaError::ErrorDeRed { url: "<jwt>".into(), detalle: e.to_string() }, linea, columna))?;
+            Ok(Valor::Texto(token))
+        }
+        "jwt_verificar_hs256" => {
+            if args.len() != 2 {
+                return Err(err_builtin(CausaError::FirmaInvalida { funcion: nombre.to_string(), esperado: 2, obtenido: args.len() }, linea, columna));
+            }
+            let token = match &args[0] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let secreto = match &args[1] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let key = jsonwebtoken::DecodingKey::from_secret(secreto.as_bytes());
+            let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+            validation.validate_exp = false;
+            validation.required_spec_claims.clear();
+            match jsonwebtoken::decode::<serde_json::Value>(&token, &key, &validation) {
+                Ok(data) => Ok(Valor::Texto(serde_json::to_string(&data.claims).unwrap_or_default())),
+                Err(_) => Ok(Valor::Texto(String::new())),
+            }
+        }
+        "db_ejecutar" => {
+            if args.len() != 2 {
+                return Err(err_builtin(CausaError::FirmaInvalida { funcion: nombre.to_string(), esperado: 2, obtenido: args.len() }, linea, columna));
+            }
+            let ruta = match &args[0] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let sql = match &args[1] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let conn = rusqlite::Connection::open(&ruta).map_err(|e| err_builtin(CausaError::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() }, linea, columna))?;
+            let n = conn.execute(&sql, []).map_err(|e| err_builtin(CausaError::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() }, linea, columna))?;
+            Ok(Valor::Entero(n as i64))
+        }
+        "db_consultar" => {
+            if args.len() != 2 {
+                return Err(err_builtin(CausaError::FirmaInvalida { funcion: nombre.to_string(), esperado: 2, obtenido: args.len() }, linea, columna));
+            }
+            let ruta = match &args[0] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let sql = match &args[1] { Valor::Texto(s) => s.clone(), otro => return Err(err_builtin(CausaError::AsignacionIncompatible { esperado: "texto".to_string(), obtenido: otro.nombre_tipo().to_string() }, linea, columna)) };
+            let conn = rusqlite::Connection::open(&ruta).map_err(|e| err_builtin(CausaError::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() }, linea, columna))?;
+            let mut stmt = conn.prepare(&sql).map_err(|e| err_builtin(CausaError::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() }, linea, columna))?;
+            let col_count = stmt.column_count();
+            let cols: Vec<String> = (0..col_count).map(|i| stmt.column_name(i).unwrap_or("").to_string()).collect();
+            let mut rows = stmt.query([]).map_err(|e| err_builtin(CausaError::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() }, linea, columna))?;
+            let mut out: Vec<serde_json::Value> = Vec::new();
+            while let Some(row) = rows.next().map_err(|e| err_builtin(CausaError::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() }, linea, columna))? {
+                let mut obj = serde_json::Map::new();
+                for (i, c) in cols.iter().enumerate() {
+                    let v: rusqlite::types::Value = row.get(i).map_err(|e| err_builtin(CausaError::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() }, linea, columna))?;
+                    let j = match v {
+                        rusqlite::types::Value::Null => serde_json::Value::Null,
+                        rusqlite::types::Value::Integer(n) => serde_json::Value::Number(n.into()),
+                        rusqlite::types::Value::Real(f) => serde_json::Number::from_f64(f).map(serde_json::Value::Number).unwrap_or(serde_json::Value::Null),
+                        rusqlite::types::Value::Text(t) => serde_json::Value::String(t),
+                        rusqlite::types::Value::Blob(b) => serde_json::Value::String(format!("<blob:{}>", b.len())),
+                    };
+                    obj.insert(c.clone(), j);
+                }
+                out.push(serde_json::Value::Object(obj));
+            }
+            Ok(Valor::Texto(serde_json::to_string(&out).unwrap_or_else(|_| "[]".to_string())))
         }
         _ => Err(err_builtin(
             CausaError::VariableNoDefinida(nombre.to_string()),

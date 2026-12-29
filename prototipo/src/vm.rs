@@ -1286,6 +1286,76 @@ impl MaquinaVirtual {
             }),
         );
         self.registrar_nativo(
+            "jwt_firmar_hs256",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "jwt_firmar_hs256".into(), esperado: 2, obtenido: args.len() }); }
+                let claims_json = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let secreto = match &args[1] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let claims: serde_json::Value = serde_json::from_str(&claims_json).map_err(|e| ErrorVm::ErrorDeRed { url:"<jwt>".into(), detalle: e.to_string() })?;
+                let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256);
+                let key = jsonwebtoken::EncodingKey::from_secret(secreto.as_bytes());
+                let token = jsonwebtoken::encode(&header, &claims, &key).map_err(|e| ErrorVm::ErrorDeRed { url:"<jwt>".into(), detalle: e.to_string() })?;
+                Ok(Valor::Texto(token))
+            }),
+        );
+        self.registrar_nativo(
+            "jwt_verificar_hs256",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "jwt_verificar_hs256".into(), esperado: 2, obtenido: args.len() }); }
+                let token = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let secreto = match &args[1] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let key = jsonwebtoken::DecodingKey::from_secret(secreto.as_bytes());
+                let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+                validation.validate_exp = false;
+                validation.required_spec_claims.clear();
+                match jsonwebtoken::decode::<serde_json::Value>(&token, &key, &validation) {
+                    Ok(data) => Ok(Valor::Texto(serde_json::to_string(&data.claims).unwrap_or_default())),
+                    Err(_) => Ok(Valor::Texto(String::new())),
+                }
+            }),
+        );
+        self.registrar_nativo(
+            "db_ejecutar",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "db_ejecutar".into(), esperado: 2, obtenido: args.len() }); }
+                let ruta = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let sql = match &args[1] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let conn = rusqlite::Connection::open(&ruta).map_err(|e| ErrorVm::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() })?;
+                let n = conn.execute(&sql, []).map_err(|e| ErrorVm::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() })?;
+                Ok(Valor::Entero(n as i64))
+            }),
+        );
+        self.registrar_nativo(
+            "db_consultar",
+            std::sync::Arc::new(|args: &[Valor]| {
+                if args.len() != 2 { return Err(ErrorVm::FirmaInvalida { funcion: "db_consultar".into(), esperado: 2, obtenido: args.len() }); }
+                let ruta = match &args[0] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let sql = match &args[1] { Valor::Texto(s)=>s.clone(), _=> return Err(ErrorVm::TipoEsperado { esperado:"texto", encontrado:"otro" }) };
+                let conn = rusqlite::Connection::open(&ruta).map_err(|e| ErrorVm::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() })?;
+                let mut stmt = conn.prepare(&sql).map_err(|e| ErrorVm::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() })?;
+                let col_count = stmt.column_count();
+                let cols: Vec<String> = (0..col_count).map(|i| stmt.column_name(i).unwrap_or("").to_string()).collect();
+                let mut rows = stmt.query([]).map_err(|e| ErrorVm::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() })?;
+                let mut out: Vec<serde_json::Value> = Vec::new();
+                while let Some(row) = rows.next().map_err(|e| ErrorVm::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() })? {
+                    let mut obj = serde_json::Map::new();
+                    for (i, c) in cols.iter().enumerate() {
+                        let v: rusqlite::types::Value = row.get(i).map_err(|e| ErrorVm::ErrorDeRed { url: ruta.clone(), detalle: e.to_string() })?;
+                        let j = match v {
+                            rusqlite::types::Value::Null => serde_json::Value::Null,
+                            rusqlite::types::Value::Integer(n) => serde_json::Value::Number(n.into()),
+                            rusqlite::types::Value::Real(f) => serde_json::Number::from_f64(f).map(serde_json::Value::Number).unwrap_or(serde_json::Value::Null),
+                            rusqlite::types::Value::Text(t) => serde_json::Value::String(t),
+                            rusqlite::types::Value::Blob(b) => serde_json::Value::String(format!("<blob:{}>", b.len())),
+                        };
+                        obj.insert(c.clone(), j);
+                    }
+                    out.push(serde_json::Value::Object(obj));
+                }
+                Ok(Valor::Texto(serde_json::to_string(&out).unwrap_or_else(|_| "[]".to_string())))
+            }),
+        );
+        self.registrar_nativo(
             "kv_borrar",
             std::sync::Arc::new(|args: &[Valor]| {
                 if args.len() != 1 { return Err(ErrorVm::FirmaInvalida { funcion: "kv_borrar".into(), esperado: 1, obtenido: args.len() }); }

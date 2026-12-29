@@ -27,6 +27,9 @@ unauth=$(curl -s "http://127.0.0.1:${PORT}/api/privado")
 echo "$unauth" | grep -q 'no autorizado' || { echo "FAIL auth: $unauth"; exit 1; }
 auth=$(curl -s -H "Authorization: Bearer demo-token" "http://127.0.0.1:${PORT}/api/privado")
 echo "$auth" | grep -q '"privado":true' || { echo "FAIL auth2: $auth"; exit 1; }
+# jwt (token invalido)
+jw=$(curl -s -H "Authorization: Bearer invalido" "http://127.0.0.1:${PORT}/api/privado_jwt")
+echo "$jw" | grep -q 'token invalido' || { echo "FAIL jwt: $jw"; exit 1; }
 html=$(curl -s "http://127.0.0.1:${PORT}/")
 echo "$html" | grep -q 'Tareas' || { echo FAIL html; exit 1; }
 echo "SMOKE FULLSTACK TAREAS OK"
