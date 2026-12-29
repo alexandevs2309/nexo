@@ -21,6 +21,10 @@ funcion manejar(conn) {
     http.responder_json(conn, 200, "{\"ok\":true}")
     retornar 0
   }
+  si (metodo == "GET" y ruta == "/api/metricas") {
+    http.responder_json(conn, 200, json_serializar(http_metricas()))
+    retornar 0
+  }
   si (metodo == "GET" y ruta == "/api/tareas") {
     http.responder_json(conn, 200, json_serializar(obtener_tareas()))
     retornar 0
@@ -28,11 +32,16 @@ funcion manejar(conn) {
   si (metodo == "POST" y ruta == "/api/tareas") {
     sea cuerpo = http_req_cuerpo(conn)
     si (cuerpo == "") {
-      http.responder_json(conn, 400, "{\"error\":\"body requerido\"}")
+      http.responder_error(conn, 400, "body requerido")
       retornar 0
     }
     sea data = json_parsear(cuerpo)
     sea titulo = json_obtener(data, "titulo")
+    sea err = http.requerir_texto(titulo, "titulo", 80)
+    si (err != "") {
+      http.responder_error(conn, 400, err)
+      retornar 0
+    }
     sea id = kv_sumar("next_id", 1)
     sea tarea = json_parsear("{\"id\":" + texto(id) + ",\"titulo\":\"" + texto(titulo) + "\"}")
     sea tareas = obtener_tareas()
@@ -49,7 +58,7 @@ funcion manejar(conn) {
     http_responder_archivo(conn, 200, "application/javascript; charset=utf-8", "public/app.js")
     retornar 0
   }
-  http.responder_json(conn, 404, "{\"error\":\"ruta no encontrada\"}")
+  http.responder_error(conn, 404, "ruta no encontrada")
   retornar 0
 }
 

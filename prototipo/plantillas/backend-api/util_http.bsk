@@ -2,6 +2,10 @@ publico funcion responder_json(conn, status, body) {
   http_responder(conn, status, "Content-Type: application/json; charset=utf-8", body)
 }
 
+publico funcion responder_error(conn, status, mensaje) {
+  responder_json(conn, status, "{\"error\":\"" + mensaje + "\"}")
+}
+
 publico funcion url_decode_simple(s) {
   sea partes = dividir(s, "+")
   sea out = ""
@@ -27,4 +31,19 @@ publico funcion query_param(conn, nombre) {
     i = i + 1
   }
   retornar ""
+}
+
+publico funcion requerir_texto(valor, nombre, max_len) {
+  si (valor == nulo) { retornar nombre + " requerido" }
+  sea t = texto(valor)
+  si (t == "") { retornar nombre + " requerido" }
+  si (longitud(t) > max_len) { retornar nombre + " demasiado largo" }
+  retornar ""
+}
+
+publico funcion requerir_auth(conn, token_esperado) {
+  si (token_esperado == "") { retornar "" }
+  sea auth = http_req_header(conn, "Authorization")
+  si (auth == ("Bearer " + token_esperado)) { retornar "" }
+  retornar "no autorizado"
 }
