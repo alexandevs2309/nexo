@@ -1,6 +1,6 @@
-import { montarApp, obtenerJson } from './framework.js';
+import { montarApp, obtenerJson, accionAsync } from './framework.js';
 
-const state = { datos: null, mensaje: '' };
+const state = { datos: { estado: 'idle', error: '', dato: null }, mensaje: '' };
 let app;
 
 app = await montarApp({
@@ -13,13 +13,16 @@ app = await montarApp({
   },
   actions: {
     cargar: async ({ invocar }) => {
-      try {
+      await accionAsync(app, 'datos', async () => {
         const datos = await obtenerJson('./datos.json');
-        const msg = (await invocar('formatear', [JSON.stringify(datos)])).resultado;
-        return { datos, mensaje: msg };
-      } catch (e) {
-        return { mensaje: 'Error: ' + e.message };
+        return datos;
+      });
+      const dato = app.state.datos?.dato;
+      if (dato) {
+        const msg = (await invocar('formatear', [JSON.stringify(dato)])).resultado;
+        return { mensaje: msg };
       }
+      return { mensaje: app.state.datos?.error || 'Error' };
     },
   },
 });

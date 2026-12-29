@@ -141,3 +141,13 @@ export async function accionAsync(app, clave, fn) {
   await app.mount();
 }
 
+export function escaparHtml(s) {
+  return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+}
+
+export function renderLista(root, selector, items, renderItem) {
+  const el = root.querySelector(selector);
+  if (!el) return;
+  el.innerHTML = (items || []).map((item, i) => renderItem(item, i)).join('');
+}
+
