@@ -120,3 +120,34 @@ export function crearRouter({ rutas = {}, defecto = '/', onRuta }) {
   window.addEventListener('hashchange', despachar);
   return { actual, despachar, navegar };
 }
+
+// Frontera async explícita (VM sigue sync): JS hace async y entrega resultado a BASILISCO.
+export async function obtenerJson(url, opciones = {}) {
+  const res = await fetch(url, opciones);
+  const texto = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${texto}`);
+  try { return JSON.parse(texto); } catch { return texto; }
+}
+
+export async function accionAsync(app, clave, fn) {
+  app.state[clave] = { estado: 'cargando', error: '', dato: null };
+  await app.mount();
+  try {
+    const dato = await fn();
+    app.state[clave] = { estado: 'ok', error: '', dato };
+  } catch (e) {
+    app.state[clave] = { estado: 'error', error: String(e.message || e), dato: null };
+  }
+  await app.mount();
+}
+
+export function escaparHtml(s) {
+  return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+}
+
+export function renderLista(root, selector, items, renderItem) {
+  const el = root.querySelector(selector);
+  if (!el) return;
+  el.innerHTML = (items || []).map((item, i) => renderItem(item, i)).join('');
+}
+

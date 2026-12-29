@@ -175,3 +175,7 @@ jobs:
         run: bash prototipo/ejemplos/backend-api/smoke.sh
       - name: Smoke backend plantilla
         run: bash prototipo/plantillas/backend-api/smoke.sh
+      - name: Smoke backend tareas
+        run: bash prototipo/proyectos/backend-tareas/smoke.sh
+      - name: Smoke fullstack
+        run: bash prototipo/proyectos/fullstack-hola/smoke.sh

@@ -1,0 +1,15 @@
+funcion render_app(estado_json: texto) -> texto {
+  retornar "<div>" +
+    "<h2>Async (frontera JS)</h2>" +
+    "<p class='muted'>Estado: " + estado_json + "</p>" +
+    "<button data-bsk-action='cargar'>Cargar datos</button>" +
+    "<pre id='resultado'></pre>" +
+    "<p data-bsk-error style='color:#fca5a5'></p>" +
+    "</div>"
+}
+
+funcion formatear(datos_json: texto) -> texto {
+  sea datos = json_parsear(datos_json)
+  sea items = json_obtener(datos, "items")
+  retornar "Items cargados: " + texto(longitud(items))
+}

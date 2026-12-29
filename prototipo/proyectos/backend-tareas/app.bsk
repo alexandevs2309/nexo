@@ -1,0 +1,57 @@
+usar "util_http.bsk" como http
+
+funcion leer_tareas() {
+  si (existe_archivo("tareas.json")) {
+    sea txt = leer_archivo("tareas.json")
+    si (txt == "") { retornar [] }
+    retornar json_parsear(txt)
+  }
+  retornar []
+}
+
+funcion guardar_tareas(tareas) {
+  escribir_archivo("tareas.json", json_serializar(tareas))
+}
+
+funcion manejar(conn) {
+  sea metodo = http_req_metodo(conn)
+  sea ruta = http_req_path(conn)
+
+  si (metodo == "GET" y ruta == "/salud") {
+    http.responder_json(conn, 200, "{\"ok\":true}")
+    retornar 0
+  }
+
+  si (metodo == "GET" y ruta == "/tareas") {
+    sea tareas = leer_tareas()
+    http.responder_json(conn, 200, json_serializar(tareas))
+    retornar 0
+  }
+
+  si (metodo == "POST" y ruta == "/tareas") {
+    sea cuerpo = http_req_cuerpo(conn)
+    si (cuerpo == "") {
+      http.responder_json(conn, 400, "{\"error\":\"body requerido\"}")
+      retornar 0
+    }
+    sea data = json_parsear(cuerpo)
+    sea titulo = json_obtener(data, "titulo")
+    sea tareas = leer_tareas()
+    sea id = longitud(tareas) + 1
+    sea tarea = json_parsear("{\"id\":" + texto(id) + ",\"titulo\":\"" + texto(titulo) + "\"}")
+    tareas = agregar(tareas, tarea)
+    guardar_tareas(tareas)
+    http.responder_json(conn, 201, json_serializar(tarea))
+    retornar 0
+  }
+
+  http.responder_json(conn, 404, "{\"error\":\"ruta no encontrada\"}")
+  retornar 0
+}
+
+funcion main() -> entero {
+  sea server = http_escuchar("127.0.0.1", 8080)
+  mostrar("API tareas en http://127.0.0.1:8080")
+  http_servir(server, "manejar", 30000, 1)
+  retornar 0
+}
